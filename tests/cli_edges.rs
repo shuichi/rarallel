@@ -9,15 +9,18 @@ const CLEANUP_WARNING: &[u8] =
     b"parallel: Warning: --cleanup ignored as there are no remote --sshlogin.\n";
 
 fn run(program: impl AsRef<OsStr>, shell: &str, args: &[&str]) -> Output {
-    let tmp = tempfile::tempdir().unwrap();
+    // Exercise paths containing '~', as in a Windows short directory name.
+    let tmp = tempfile::Builder::new().prefix("cli~").tempdir().unwrap();
     let mut cmd = Command::new(program);
     #[cfg(unix)]
     cmd.env_clear().env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
     cmd.current_dir(tmp.path())
         .env_remove("PARALLEL")
         .env("HOME", tmp.path())
-        .env("TMPDIR", tmp.path())
-        .env("PARALLEL_HOME", tmp.path())
+        // The child already runs in the private directory. Keep its absolute
+        // path out of the environment diagnostics checked on stderr.
+        .env("TMPDIR", ".")
+        .env("PARALLEL_HOME", ".")
         .env("SHELL", "/bin/sh")
         .env("PARALLEL_SHELL", shell)
         .env("LC_ALL", "C")

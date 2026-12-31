@@ -13,7 +13,9 @@ import time
 def test(binary, root):
     work = root / "日本語 and spaces"
     work.mkdir()
-    env = dict(os.environ, PARALLEL_HOME=str(root), PYTHONIOENCODING="utf-8",
+    # All runners start in work. Keep the semaphore cache in root without
+    # exposing special characters in the host's temp path to CLI diagnostics.
+    env = dict(os.environ, PARALLEL_HOME=os.pardir, TMPDIR=os.curdir, PYTHONIOENCODING="utf-8",
                PARALLEL_SHELL="cmd.exe" if os.name == "nt" else "/bin/sh")
     env.pop("PARALLEL", None)
 
@@ -149,5 +151,5 @@ sys.stdout.buffer.write(p.read_bytes())
 if __name__ == "__main__":
     exe = "rarallel.exe" if os.name == "nt" else "rarallel"
     target = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("target/release") / exe
-    with tempfile.TemporaryDirectory(prefix="rarallel-") as directory:
+    with tempfile.TemporaryDirectory(prefix="rarallel~") as directory:
         test(target.resolve(strict=True), Path(directory))
