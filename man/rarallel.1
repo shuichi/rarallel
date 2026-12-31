@@ -26,7 +26,7 @@ terminals, rarallel prints its version and a help hint to standard output
 and exits successfully without reading configuration or input.
 Set
 .B NO_COLOR
-to a nonempty value to disable the icon color.
+to a nonempty value to disable the icon's bold orange styling.
 Use an option such as
 .B \-j2
 to enter commands at the terminal.
@@ -415,6 +415,14 @@ and resource pools.
 .B \-\-tui
 Display live job status on standard error with grouped output when both
 output streams are terminals.
+The JOB, SLOT and ELAPSED columns show the job number, current slot and
+elapsed seconds for this attempt. With
+.BR \-\-pool ,
+RESOURCES shows the assigned values.
+COMMAND shows the entire shell command. With
+.BR \-\-exec ,
+COMMAND shows the executable and ARGS shows its expanded arguments.
+Clipping affects only the display.
 .B \-\-summary
 prints a final report.
 .SS Configuration and inspection

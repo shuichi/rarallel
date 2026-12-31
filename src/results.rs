@@ -42,7 +42,7 @@ pub fn is_table(name: &OsStr) -> bool {
     table(name).is_some()
 }
 
-fn stdout_table(name: &OsStr) -> bool {
+pub(crate) fn stdout_table(name: &OsStr) -> bool {
     matches!(name.as_encoded_bytes(), b"-.json" | b"-.csv" | b"-.tsv")
 }
 

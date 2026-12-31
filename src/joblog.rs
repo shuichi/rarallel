@@ -384,6 +384,10 @@ impl Logger {
         })
     }
 
+    pub(crate) fn writes_stdout(&self) -> bool {
+        self.ack.is_some()
+    }
+
     pub fn record(&mut self, attempt: &Attempt) -> Result<()> {
         if let Some(tx) = &self.sender
             && (tx.send(attempt.clone()).is_err()

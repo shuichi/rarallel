@@ -78,7 +78,8 @@ Extensions:
       --joblog-jsonl FILE  Write attempt events
       --joblog-sqlite DB   Persist attempt history
       --resume-verified    Check structured log against template and arguments
-      --tui, --summary     Live terminal view or final statistics
+      --tui                Live job table with separate COMMAND and ARGS for --exec
+      --summary            Print final statistics to stderr
       --buffer-limit SIZE  Per-stream spill threshold (default 1 MiB)
       --memory-limit SIZE  Shared output buffering budget (default 64 MiB)
 

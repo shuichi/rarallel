@@ -9,7 +9,7 @@ fn print_banner() -> io::Result<()> {
     #[cfg(windows)]
     let color = color && crossterm::ansi_support::supports_ansi();
     let icon = if color {
-        "\x1b[38;2;253;80;27m///\x1b[0m"
+        "\x1b[1;38;2;253;80;27m///\x1b[0m"
     } else {
         "///"
     };

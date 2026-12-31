@@ -1,4 +1,5 @@
 """Report CLI coverage separately from semantic equivalence."""
+import json
 from pathlib import Path
 import re
 import sys
@@ -90,17 +91,26 @@ assert sum(map(len, classes.values())) == len(set.union(*classes.values()))
 assert set.union(*classes.values()) <= accepted & notes.keys()
 paths = [*Path("tests").glob("*.rs"), Path("scripts/test_terminal.py"), Path("scripts/portable.py"), Path("scripts/differential.py")]
 cases = "\n".join(path.read_text(encoding="utf-8") for path in paths)
+
+
+def option_flags(line):
+    aliases = re.split("[=:]", line)[0].split("|")
+    return [("-" if len(a) == 1 else "--") + a for a in aliases]
+
+
 rows = []
+public_options = {}
 for line in Path("src/gnu-options.txt").read_text(encoding="utf-8").splitlines():
     if line.startswith("_"):
         continue
-    aliases = re.split("[=:]", line)[0].split("|")
-    name = aliases[0]
-    flags = [("-" if len(a) == 1 else "--") + a for a in aliases]
+    flags = option_flags(line)
+    name = flags[0].lstrip("-")
     if name not in accepted:
         status = "対象外" if name in excluded else "要改善"
     else:
         status = next((k for k, names in classes.items() if name in names), "対応")
+    if status != "対象外":
+        public_options[tuple(sorted(flags))] = (status, "=" in line or ":" in line)
     test = any(f'"{f}"' in cases for f in flags)
     rows.append((status, " ".join(f"`{f}`" for f in flags), "あり" if test else "", notes.get(name, "")))
 
@@ -120,5 +130,18 @@ text = "\n".join(lines) + "\n"
 if "--check" in sys.argv:
     if dest.read_text(encoding="utf-8") != text:
         sys.exit("Run python3 scripts/compatibility.py to update docs/compatibility.md")
+
+    # The self-contained website groups aliases in display order and also documents EXTRA.
+    extra = re.search(r'const EXTRA: &str = "([^"]+)";', cli)[1]
+    for line in extra.split(r"\n"):
+        public_options[tuple(sorted(option_flags(line)))] = ("独自", "=" in line or ":" in line)
+    html = Path("docs/index.html").read_text(encoding="utf-8")
+    data = json.loads(html.partition('id="option-data">')[2].partition("</script>")[0])
+    for flags, group, value, summary, detail, example, status in data:
+        expected = public_options.pop(tuple(sorted(flags.split())), None)
+        if expected != (status, bool(value)) or not (group and summary and detail and example):
+            sys.exit(f"Check docs/index.html option entry: {flags}")
+    if public_options:
+        sys.exit("Missing options in docs/index.html: " + ", ".join(key[0] for key in public_options))
 else:
     dest.write_text(text, encoding="utf-8")

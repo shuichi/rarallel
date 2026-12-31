@@ -45,6 +45,8 @@ def test(binary, root):
     args = ["a b", "日本語", "ab'c", "dollar$1", "%TEMP%", "a&b", 'a"b', "trail\\"]
     out = run(["-kj3", "--tui", *python, "import sys;print(sys.argv[1])", "{}", ":::", *args])
     assert out.decode("utf-8").splitlines() == args, out
+    out = run(["--tui", *python, "import sys;sys.stdout.write(sys.argv[1])", "{}", ":::", "end"])
+    assert out == b"end", out
     sep = os.sep
     file = sep.join(["dir", "sub folder", "data.tar.gz"])
     out = run([*python, "import sys; print('|'.join(sys.argv[1:]))", "{/}", "{//}", "{/.}",

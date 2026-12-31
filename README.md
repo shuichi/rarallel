@@ -77,6 +77,30 @@ GNU 版の長いオプション名は、一つの指定に絞れる範囲で省�
 - `--plus` の `{##}` は総ジョブ数です。`--tagstring '{#}/{##}'` のようにコマンド以外で使う場合も必要に応じて入力を事前集計します。ストリーム処理では `--total-jobs N` を明示してください。連番・スロットに対する整数との演算を一つ指定できます。例えば `{seq*2}` は連番の 2 倍、`{slot-1}` は 0 始まりのスロットです。
 - `--tagstring ''` と `--tagstring 0` は独自タグを無効にします。`--tag` があれば通常のタグに戻ります。`--tagstring '{}'` の入力値が `0` ならそのまま表示します。
 
+### CSV から画像を並列生成するデモ
+
+リポジトリ直下でビルド後に実行します。デモに必要なのは Python 3 の標準ライブラリだけです。[ジョブ生成スクリプト](scripts/demo-job-generator.py) が描画条件を CSV に書き出し、[ワーカー](scripts/demo-worker.py) が各行のパラメーターでジュリア集合を計算して PNG に保存します。
+
+```sh
+python3 scripts/demo-job-generator.py --jobs 12 -o target/demo/jobs.csv &&
+./target/release/rarallel --plain -j4 --csv --header : --tui --summary \
+  --plus --tagstring '[{#}/{##}]' --joblog target/demo/jobs.tsv \
+  --exec python3 scripts/demo-worker.py \
+  '{job_id}' '{real}' '{imag}' '{size}' '{iterations}' :::: target/demo/jobs.csv
+```
+
+`-j4` で最大 4 件を同時に実行します。端末の TUI では、計算が終わったスロットに次のジョブが入る様子を確認できます。完了したジョブは `[入力順の番号/総数]`、スロット、プロセス ID、所要時間、画像パスを出力します。
+
+実行中のジョブの表示例です。`ARGS` のスクリプト名に続く 5 つの値は CSV の `job_id`、`real`、`imag`、`size`、`iterations` です。
+
+```text
+  JOB  SLOT  ELAPSED  COMMAND  ARGS
+    8     4       6s  python3  scripts/demo-worker.py 8 0.2746990937 0.0161779580 1600 400
+   11     1       2s  python3  scripts/demo-worker.py 11 0.3327820158 0.3264099994 1600 400
+```
+
+画像は `target/demo/julia-001.png` から連番で保存し、実行記録は `target/demo/jobs.tsv` に残します。再実行時は同名のファイルを上書きします。短く試すには生成時の `--jobs 12` を `--jobs 4 --size 256 --iterations 50` に変更してください。逐次実行と比較するには同じ CSV を使って `-j1` で実行します。
+
 ### 失敗したジョブの再実行
 
 ```sh
@@ -106,6 +130,8 @@ rarallel --pool gpu=0,1,2,3 --pool port=8000..8003 -j4 --tui \
 各試行でプールごとに値を一つ取得し、終了後に返却します。`RARALLEL_POOL_GPU` のような環境変数からも参照できます。排他の範囲は同じ rarallel プロセス内です。GPU の実際の占有状態や他のプロセスが使用中のポートまでは確認しません。
 
 `--tui` は stdout と stderr がともに端末で、グループ出力時に描画します。ジョブ用の stdin を読み取らず、実行中のジョブ・経過時間・割り当て・失敗件数・直近のエラーを表示します。総数が分かる入力では進捗バーも表示します。リダイレクト時の統計には `--summary` が使えます。
+
+一覧の `JOB` はジョブ連番、`SLOT` は現在の実行スロット、`ELAPSED` は今回の試行の経過時間です。`--pool` 使用時は `RESOURCES` に割り当てを表示します。シェル実行ではパイプやリダイレクトを含むコマンド全体を `COMMAND` に表示します。`--exec` では実行ファイルを `COMMAND`、展開後の引数を `ARGS` に分けます。列に収まらない文字列は表示上だけ `…` で省略します。
 
 ### キーごとの振り分けと待ち合わせ
 
@@ -154,6 +180,99 @@ rarallel -j2 --filter '{} % 2 == 0' --template 'params.in=run-{#}.ini' \
 - `--tty` は既定で 1 並列、非グループ化です。`-o` は端末からの入力、`-p` は実行前の確認です。`--tmux` と `--tmux-pane` はインストール済みの tmux で専用サーバーを起動し、全ジョブ終了時に閉じます。
 - `--record-env` は設定ディレクトリの `ignored_vars` に環境変数名を保存します。`--min-version` が比較するのは互換対象の 20261222 です。rarallel のバージョンは `--version` で確認してください。
 - `--shebang` はスクリプト先頭を読み飛ばし、残りを引数として読みます。`--embed` は現在の OS・CPU 用の実行ファイルを含む POSIX シェル関数を出力します。`--combineexec 出力名 実行ファイル` はローカルの実行ファイルも同梱します。展開には `base64` と実行可能な一時領域が必要です。
+
+## Slurm 単体と rarallel 併用の使い分け
+
+Slurm が計算資源を確保し、[ジョブ配列（Job Array）](https://slurm.schedmd.com/job_array.html)の各要素を計算ノードに配置します。rarallel を併用すると、各要素に割り当てられた CPU を使って、ノード内で複数の処理を並列実行できます。
+
+| 方式 | 向いている処理 | ジョブ配列の 1 要素 |
+|---|---|---|
+| Slurm 単体 | 1 件に時間がかかる計算や、個別に監視・キャンセルしたい処理 | 入力 1 件 |
+| Slurm + rarallel | 画像変換など、短時間で終わる処理を大量に繰り返す場合 | 入力を複数件まとめたグループ |
+
+以下の例では、どちらも ID 0〜999 の 1,000 件を最大 64 並列で処理します。1 件につき 1 CPU を使います。
+
+### サンプルを準備する
+
+リポジトリを計算ノードからも見える共有ディレクトリに置き、リポジトリ直下で[準備スクリプト](scripts/slurm-example.sh)を実行します。rarallel を併用する場合は、あらかじめ計算ノード向けに[ビルド](#ビルド)してください。
+
+```sh
+export PATH="$PWD/target/release:$PATH"
+./scripts/slurm-example.sh && cd target/slurm-example && ./simulation 237
+```
+
+`./simulation 237` は ID とその 2 乗を `id=237 square=56169` と出力します。準備スクリプトは同じディレクトリに `single.sbatch` と `batch.sbatch` も作成します。ジョブを投入するには、このディレクトリで以下のいずれかの [`sbatch`](https://slurm.schedmd.com/sbatch.html) コマンドを実行します。各要素の出力は既定で `slurm-配列ジョブID_配列番号.out` に保存されます。
+
+既存のディレクトリは上書きしません。再開時は作成済みのディレクトリを使います。別の場所に新規作成する場合は `./scripts/slurm-example.sh target/slurm-example-2` のように指定できます。
+
+### Slurm 単体で 1 件ずつ実行する
+
+`single.sbatch` では、配列番号 `SLURM_ARRAY_TASK_ID` をそのまま ID として渡します。
+
+```bash
+#!/bin/bash
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=1
+
+exec ./simulation "$SLURM_ARRAY_TASK_ID"
+```
+
+```sh
+sbatch --array=0-999%64 single.sbatch
+```
+
+`%64` は同時に実行する配列要素数の上限です。例えば ID 237 だけが失敗した場合は、`sbatch --array=237 single.sbatch` で再投入できます。
+
+### rarallel を併用して 100 件ずつまとめる
+
+計算ノードで `rarallel` を実行できるように `PATH` を設定します。`batch.sbatch` では配列番号 0 に ID 0〜99、番号 1 に ID 100〜199 と、各要素に 100 件ずつ割り当てます。Slurm が起動する配列要素は 1,000 個から 10 個に減ります。
+
+```bash
+#!/bin/bash
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=16
+
+set -euo pipefail
+run=$1
+id=$SLURM_ARRAY_TASK_ID
+first=$((id * 100))
+
+seq "$first" "$((first + 99))" |
+  rarallel --plain -j "$SLURM_CPUS_PER_TASK" \
+    --joblog "$run/$id.tsv" --resume-failed \
+    --exec ./simulation '{}'
+```
+
+```sh
+mkdir run01 && sbatch --array=0-9%4 batch.sbatch run01
+```
+
+同時に動く配列要素は最大 4 個、各要素で rarallel が実行する処理は最大 16 件です。実際のノード数は Slurm の配置によります。1 件で 4 スレッドを使う場合は、16 CPU の割り当てに収まるように `-j4` に変更します。
+
+例えば ID 237 が失敗した場合は、配列要素 2 の終了後に同じログディレクトリを指定して再投入します。
+
+```sh
+sbatch --array=2 batch.sbatch run01
+```
+
+`--resume-failed` は `run01/2.tsv` で成功済みの連番をスキップし、ID 200〜299 のうち失敗・未完了の処理だけを実行します。再開時は分割方法、入力順、コマンドを維持し、新しい実験では別のログディレクトリを使ってください。
+
+### Slurm なしで再開を試す
+
+サンプルのディレクトリで、配列番号と CPU 数を環境変数で指定します。初回だけ `DEMO_FAIL_ID=237` を付け、ID 237 を意図的に失敗させます。
+
+```sh
+mkdir local-run
+DEMO_FAIL_ID=237 SLURM_ARRAY_TASK_ID=2 SLURM_CPUS_PER_TASK=4 bash batch.sbatch local-run
+```
+
+初回は 99 件が成功し、`id=237 failed` を標準エラーに出して終了コード 1 を返します。次のコマンドで再開すると、`id=237 square=56169` の 1 行だけが出力されます。
+
+```sh
+SLURM_ARRAY_TASK_ID=2 SLURM_CPUS_PER_TASK=4 bash batch.sbatch local-run
+```
 
 ## 制約
 

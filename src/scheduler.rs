@@ -227,9 +227,12 @@ impl Engine {
             &mut task.attempt,
             self.o.input.bin.is_some() || self.o.input.shard.is_some(),
         );
-        task.prepare(&self.o)?;
+        let program_len = task.prepare(&self.o)?;
         let a = &task.attempt;
-        self.ui.clear();
+        let show_command = self.o.trace || self.o.verbose && !self.o.logs.dry_run;
+        let debug = matches!(self.o.debug.as_deref(), Some("all" | "run"));
+        self.ui
+            .before_output(self.o.terminal.interactive || show_command || debug);
         if self.o.terminal.interactive
             && !tokio::task::block_in_place(|| crate::terminal::confirm(&a.command))?
         {
@@ -242,7 +245,7 @@ impl Engine {
                 stderr: output::Capture::bytes(vec![]),
             });
         }
-        if self.o.trace || self.o.verbose && !self.o.logs.dry_run {
+        if show_command {
             let mut line = a.command.clone();
             line.push(b'\n');
             if self.o.trace {
@@ -251,7 +254,7 @@ impl Engine {
                 io::stdout().write_all(&line)?
             }
         }
-        if matches!(self.o.debug.as_deref(), Some("all" | "run")) {
+        if debug {
             eprintln!(
                 "{} processes . Starting ({}): {}",
                 self.running.len(),
@@ -259,8 +262,14 @@ impl Engine {
                 String::from_utf8_lossy(&a.command)
             );
         }
-        self.ui
-            .start(a.seq, a.slot, &a.command, &task.job.args, &a.resources);
+        self.ui.start(
+            a.seq,
+            a.slot,
+            &a.command,
+            program_len,
+            &task.job.args,
+            &a.resources,
+        );
         let control = self.control.start(&self.o, a.seq);
         self.running.spawn(executor::run(
             task,
@@ -278,9 +287,13 @@ impl Engine {
             stdout,
             stderr,
         } = item;
-        self.ui.clear();
+        let prints = match &self.o.results {
+            Some(name) if !self.o.logs.dry_run => results::stdout_table(name) || self.skip_results,
+            _ => stdout.size > 0 || stderr.size > 0 || self.o.files.is_some(),
+        };
+        self.ui.before_output(prints || self.log.writes_stdout());
         tokio::task::block_in_place(|| {
-            output::end(
+            let last = output::end(
                 &self.o,
                 &task.job,
                 &task.attempt,
@@ -288,6 +301,7 @@ impl Engine {
                 stderr,
                 self.result_table.as_mut(),
             )?;
+            self.ui.after_output(last)?;
             self.log.record(&task.attempt)
         })?;
         self.emitted += 1;
@@ -317,6 +331,9 @@ impl Engine {
         }
         self.ui.done(a, &item.stderr.tail);
         if !a.finished {
+            if self.log.writes_stdout() {
+                self.ui.clear();
+            }
             self.log.record(a)?;
             a.attempt += 1;
             self.ready.push_front(item.task);
@@ -502,6 +519,9 @@ impl Engine {
                 && !eof
                 && !barrier
                 && self.ordered.len() < jobs.max(2);
+            // Restore the TUI once after a batch of grouped output, without
+            // leaving the terminal blank until the next timer tick.
+            self.ui.resume();
             tokio::select! {
                 signal=&mut interrupt,if !self.cancel.is_cancelled()=>{
                     self.status=Some(signal?);self.cancel.cancel();
@@ -551,6 +571,7 @@ impl Engine {
                         adaptive = (adaptive*scale).clamp(1., job_cap as f64);
                         jobs=adaptive.ceil() as usize;
                         if matches!(self.o.debug.as_deref(),Some("autojobs"|"all")) {
+                            self.ui.clear();
                             eprintln!("max jobs {adaptive}");
                         }
                     }

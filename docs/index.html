@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>rarallel — Rust 製ローカル並列実行ツール</title>
-  <meta name="description" content="rarallel は GNU Parallel のローカル実行と互換性を目指す Rust 製 CLI。並列処理、GPU の割り当て、ジョブログからの再開をコマンド例で紹介します。">
+  <meta name="description" content="rarallel は GNU Parallel のローカル実行と互換性を目指す Rust 製 CLI。並列処理、GPU の割り当て、ジョブログからの再開を実行デモと全オプションの使用例で紹介します。">
   <meta name="theme-color" content="#fafaf8">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 28'%3E%3Cpath fill='%23ff561b' d='M0 27 9 1h7L7 27zm11 0 9-26h7l-9 26zm11 0 9-26h7l-9 26z'/%3E%3C/svg%3E">
   <script>
@@ -307,6 +307,297 @@
       .bench {padding:14px}
       .foot-inner a:last-child {display:none}
     }
+    /* Playback of the CSV example */
+    #demo-panel {padding:22px clamp(20px,2.5vw,36px) 18px}
+    #demo-panel:focus-visible {outline-offset:-4px}
+    #demo-panel .cmd {font:clamp(13px,1.12vw,15px)/1.65 var(--mono);padding-bottom:18px;border-bottom:1px solid #35373d}
+    #demo-command .lit {white-space:nowrap}
+    .run-grid {display:grid;grid-template-columns:minmax(0,1fr) min(26%,275px);gap:3.2%;align-items:center;padding:20px 0}
+    .console {font:clamp(12px,1vw,14px)/1.72 var(--mono);color:#e5e6ea;min-width:0;overflow:hidden;height:18.25em;display:flex;flex-direction:column}
+    .history {margin-top:auto;min-height:0;overflow-y:auto;color:#bfc4cd;scrollbar-width:thin}
+    .history div {white-space:pre;overflow:hidden;text-overflow:ellipsis}
+    .history .tag {color:#b5b8bf}
+    #live {flex:none;padding-top:.65em}
+    .run-stats,.gauge {display:flex;align-items:center;gap:1.6ch;white-space:nowrap}
+    .run-stats b,.job-grid:not(.job-heading) span:first-child {color:#79d8ce}
+    #success,#finished {color:#b2de94}
+    .failed {color:#ff9088}
+    #elapsed {color:#bfc4cd}
+    .gauge {margin-bottom:.4em}
+    .gauge>div {flex:1;height:3px;background:#404449;border-radius:2px;overflow:hidden}
+    #meter {height:100%;background:#79d8ce}
+    #percent {white-space:pre}
+    .job-table {overflow-x:auto;scrollbar-width:thin}
+    .job-grid {display:grid;grid-template-columns:5ch 4ch 7ch 7ch max-content;gap:2ch;text-align:right;min-width:max-content}
+    .job-grid span:nth-child(n+4) {text-align:left;white-space:nowrap}
+    .job-heading {color:#cdd1d9;font-weight:700}
+    #finished {padding:.65em 0 .4em}
+    .gallery figcaption {font-size:13px;line-height:1.45;justify-content:space-between;margin-bottom:11px}
+    .gallery code,#image-count {font:12px var(--mono);color:#bfc4cd}
+    #frames {display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+    .frame {position:relative;display:grid;place-items:center;aspect-ratio:1;border:1px dashed #47494e;border-radius:6px;background:#202226;overflow:hidden;font:12px var(--mono);color:#a2a6b0}
+    .frame[data-state="active"] {color:#ffc4ab;background:#362721;border:1px solid #b75a38}
+    .frame[data-state="done"] {border:1px solid #4e525c}
+    .frame canvas {position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .28s}
+    .frame[data-state="done"] canvas {opacity:1}
+    .frame i {position:absolute;height:3px;bottom:0;left:0;background:var(--bar)}
+    .player {gap:14px;font-size:13px;border-top:1px solid #35373d;padding-top:15px}
+    .player button {min-height:34px;color:#f0f1f3}
+    .player button:hover {color:#ff9167}
+    #toggle-demo {gap:8px;min-width:6.6em}
+    #restart-demo {display:grid;place-items:center;width:28px}
+    .player .i {width:16px;height:16px}
+    #seek {appearance:none;margin:0;flex:1;min-width:38px;width:100%;height:22px;cursor:pointer;background:linear-gradient(to right,var(--bar) var(--progress),#484b51 var(--progress)) center / 100% 4px no-repeat}
+    #seek::-webkit-slider-thumb {appearance:none;width:12px;height:12px;border-radius:50%;background:var(--bar)}
+    #seek::-moz-range-thumb {width:12px;height:12px;border:none;border-radius:50%;background:var(--bar)}
+    #screen-time {color:#d6d8dd;font:12px var(--mono)}
+    #speed {background:#28292e;color:#f0f1f3;border:1px solid #494b51;border-radius:6px;padding:4px 6px;cursor:pointer;font:12px var(--mono)}
+    .demo-note {color:#b7bbc4;font-size:13px;line-height:1.7;margin-top:10px}
+    .demo-note>span {float:left;margin-right:12px}
+    .demo-note summary {width:fit-content;margin-left:auto;cursor:pointer;color:#ff9d7b;list-style:none}
+    .demo-note summary:after {content:' +';font-family:var(--mono)}
+    .demo-note details[open] summary:after {content:' −'}
+    .demo-note p {padding-top:10px;clear:both}
+    .demo-note code {color:#fff}
+    .demo-flags a {display:inline-block;margin-left:5px;color:#ff9d7b;font:13px/2 var(--mono)}
+    .demo-flags a:hover {text-decoration:underline}
+    .sample {display:flex;align-items:flex-start;background:#202125;color:#f6f6f7;border-radius:9px;gap:15px;margin-top:12px;padding:12px 15px}
+    .sample pre {font:13px/1.75 var(--mono);padding:5px 0;min-width:0;word-break:normal}
+    .sample .copy {min-height:32px}
+    .demo-note .sample {background:#282a2e}
+    .demo-note>span a {white-space:nowrap;color:#ff9d7b;margin-left:5px}
+    .demo-note>span a,.syntax-intro a[href="#options"],#syntax a[href="#syntax-placeholders"] {text-decoration:underline;text-underline-offset:3px}
+    /* Command syntax */
+    .anatomy {align-items:center;margin:26px 0 22px;padding:23px 28px;border-radius:14px}
+    #basic-syntax {display:flex;align-items:start;justify-content:space-between;flex:1;max-width:86%;gap:18px;font:600 clamp(16px,1.65vw,22px)/1.4 var(--mono)}
+    #basic-syntax span {text-align:center;white-space:nowrap}
+    #basic-syntax span:after {content:attr(data-part);display:block;color:#c3c8cf;font:13px/1.5 var(--sans);border-top:1px solid #515259;margin-top:9px;padding-top:8px}
+    #basic-syntax span:nth-child(2),.csv-walk dd:first-of-type {color:#9dc5fd}
+    #basic-syntax span:nth-child(3),.csv-walk span:not(.python) {color:#b0daa1}
+    #basic-syntax span:nth-child(4) {color:#ff8b5d}
+    #basic-syntax span:last-child {color:#79d8ce}
+    .syntax-intro,.lesson {display:grid;grid-template-columns:1fr 1fr;gap:5%;font-size:15px;line-height:1.9;color:var(--body);overflow-wrap:anywhere}
+    .lesson {grid-template-columns:minmax(0,39%) minmax(0,1fr);gap:7%;margin-top:38px;padding-top:38px;border-top:1px solid var(--line)}
+    .lesson h3 {color:var(--ink);margin-bottom:15px}
+    .lesson h3 span {color:var(--link);font:600 14px var(--mono);letter-spacing:0;vertical-align:.15em;margin-right:6px}
+    .lesson p+p,.csv-walk+p {margin-top:14px}
+    #syntax p code,.syntax-list dt code {font-weight:500;color:var(--ink);background:var(--faint);border-radius:4px;padding:2px 4px}
+    #syntax p code,.syntax-list a code {display:inline-block;max-width:100%;line-height:1.45}
+    #syntax a,#syntax a code {color:var(--link)}
+    #syntax a:hover {text-decoration:underline;text-underline-offset:3px}
+    .syntax-list {display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px 26px;font-size:14px}
+    .syntax-list dt {font-weight:600;color:var(--ink)}
+    .syntax-list dd>code {display:block;color:var(--ink);font-size:13px}
+    .pair-demo {align-self:start}
+    .pair-demo .switch {gap:3px}
+    .pair-demo .switch button {padding:10px 4px}
+    .pair-output,#pair-values {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+    .pair-output {margin:18px 0 12px;font-size:14px;color:var(--ink);gap:14px}
+    #pair-values {margin:0;list-style:none;padding:0}
+    #pair-values li {border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:6px 10px;border-radius:6px;font:14px/1.4 var(--mono)}
+    .syntax-head,.field-controls {display:flex;align-items:center;justify-content:space-between;gap:16px}
+    .syntax-head h3 {margin:0}
+    .shell-picker {min-width:285px}
+    #syntax .shell-picker button {white-space:nowrap;padding-inline:12px}
+    #pwsh-tip {border-left:3px solid var(--accent);padding-left:15px}
+    .powershell #basic-syntax {font-size:clamp(14px,1.44vw,19px)}
+    #syntax-placeholders {display:block}
+    .syntax-head+p {margin-top:14px}
+    .field-controls {margin:21px 0 16px}
+    .field-controls .search-box {flex:1;max-width:545px;margin:0}
+    .field-controls .switch {min-width:285px}
+    .field-controls button {font-family:var(--mono)}
+    .field-group {border-bottom:1px solid var(--line)}
+    .field-group summary {cursor:pointer;list-style:none}
+    .field-group>summary {display:flex;align-items:center;gap:12px;font-size:16px;padding:17px 6px;color:var(--ink)}
+    .group-title {font-weight:600}
+    .plus-flag {font:600 12px var(--mono);color:var(--link);background:var(--tint);padding:5px 8px;border-radius:5px;white-space:nowrap}
+    .group-size {margin-left:auto;white-space:nowrap;font:13px var(--mono);color:var(--muted)}
+    .field-group summary .i {width:16px;height:16px;color:var(--muted)}
+    .field-group[open]>summary .i,.field-row[open]>summary .i:last-child {transform:rotate(180deg)}
+    .field-group[open] .group-title,.field-group>summary:hover .group-title,.mark-token {color:var(--link)}
+    .field-note {font-size:14px;padding:0 6px 18px;max-width:72em}
+    .field-grid {display:grid;grid-template-columns:15% minmax(0,1fr) 20% 17px 21% 18px;align-items:center;gap:14px;padding:13px 16px;line-height:1.65;font-size:14px}
+    .field-labels {font-size:13px;color:var(--muted);font-weight:600;background:var(--faint);border-radius:8px;padding-block:10px}
+    .field-row+.field-row {border-top:1px solid var(--line)}
+    .field-row[open],.field-row>summary:hover {background:var(--surface)}
+    .field-row .mark-token {font-weight:600}
+    .field-input,.field-result {font-size:13px;color:var(--ink);white-space:pre-wrap}
+    .field-result {font-weight:600}
+    .field-row .sample {margin:0 16px 16px}
+    .field-group[open] {padding-bottom:12px}
+    .field-tips {display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:24px;font-size:14px}
+    .field-tips p+p {margin:0}
+    #no-fields {padding:20px 0;text-align:center}
+    #no-fields .text-link {margin:0}
+    @media(max-width:900px) {
+      .field-grid {gap:9px;grid-template-columns:15% minmax(0,1fr) 21% 16px 21% 16px;padding-inline:6px}
+      .field-input,.field-result {font-size:12px}
+      .powershell #basic-syntax {font-size:13px;gap:10px}
+    }
+    @media(max-width:760px) {
+      .syntax-head,.field-controls {align-items:stretch;flex-direction:column;gap:12px}
+      .shell-picker,.field-controls .switch {min-width:0}
+      .field-controls .search-box {max-width:none}
+      .field-tips {grid-template-columns:1fr;gap:10px}
+      .field-labels {display:none}
+      .field-group>summary {gap:7px;font-size:14px;padding:15px 0;line-height:1.55}
+      .field-group>summary .i {flex:none}
+      .group-size,.plus-flag {font-size:11px}
+      .field-row>summary {grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr) 16px;gap:6px 8px;padding:14px 3px}
+      .mark-token,.field-meaning {grid-column:1/4}
+      .field-row>summary .i:last-child {grid-column:4;grid-row:1/4}
+      .field-note {padding-inline:0;font-size:13px}
+      .field-row .sample {margin:0 0 12px}
+      .field-input,.field-result {font-size:13px}
+    }
+    @media(min-width:601px) and (max-width:720px) {
+      .powershell #basic-syntax {font-size:12px}
+      .powershell #basic-syntax span:after {font-size:11px}
+    }
+    @media(max-width:600px) {
+      .powershell #basic-syntax span {white-space:normal;text-align:left;gap:12px}
+      .powershell #basic-syntax span:after {flex:none;white-space:nowrap}
+    }
+    .csv-walk {background:#202125;color:#f6f6f7;padding:17px 20px 20px;border-radius:12px}
+    .csv-walk dt {font-size:13px;color:#c3c8cf;margin-bottom:4px}
+    .csv-walk dd+dt {margin-top:13px;border-top:1px solid #404147;padding-top:12px}
+    .csv-walk pre {font:13px/1.75 var(--mono)}
+    /* Option reference */
+    .option-heading {display:flex;align-items:flex-end;justify-content:space-between;gap:28px}
+    .option-heading .section-text {max-width:42em}
+    .search-box {display:flex;align-items:center;gap:12px;min-width:32%;background:var(--surface);color:var(--muted);padding:0 16px;
+      border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 4px #00000004}
+    .search-box:focus-within {outline:2px solid var(--accent);outline-offset:1px}
+    .search-box input {width:100%;min-width:0;height:48px;font:15px var(--sans);color:var(--ink);outline:none;border:0;background:none}
+    .search-box input::placeholder {color:var(--muted);opacity:1}
+    .reference-layout {display:grid;grid-template-columns:minmax(180px,21%) minmax(0,1fr);gap:5%;margin-top:24px}
+    .category-box {align-self:start;position:sticky;top:calc(var(--header) + 20px)}
+    #categories {display:grid;gap:4px}
+    #categories button {display:flex;align-items:center;justify-content:space-between;gap:5px;border-radius:8px;padding:10px 14px;color:var(--body);font-size:14px;line-height:1.5;text-align:left}
+    #categories button:hover,#pages button:hover {background:var(--faint)}
+    #categories button[aria-pressed=true] {background:var(--tint);color:var(--link);font-weight:650}
+    #categories span {font:12px var(--mono)}
+    #category-select {display:none}
+    .catalog {min-width:0}
+    .catalog-toolbar,.catalog-footer {font-size:13px;line-height:1.6;color:var(--muted);justify-content:space-between}
+    .catalog-toolbar {min-height:41px;padding-bottom:9px;border-bottom:1px solid var(--line)}
+    .catalog-toolbar button,.catalog-footer>button {color:var(--link);min-height:32px;font-weight:550}
+    .catalog-toolbar button:hover,.catalog-footer>button:hover {text-decoration:underline}
+    .option {border-bottom:1px solid var(--line);min-width:0;scroll-margin-top:10px}
+    .option summary {display:grid;grid-template-columns: minmax(0, 43%) 1fr 20px;gap:12px;cursor:pointer;align-items:center;padding:18px 8px;list-style:none;line-height:1.6}
+    summary::-webkit-details-marker {display:none}
+    .signature {font:600 15px/1.65 var(--mono);overflow-wrap:anywhere}
+    .signature small {font-size:13px;color:var(--muted);font-weight:400}
+    .signature .short {color:var(--muted);font-size:14px;font-weight:500}
+    .blurb {font-size:14px;color:var(--body);overflow-wrap:anywhere}
+    .option summary .i {width:18px;height:18px;color:var(--muted);transition:transform .18s}
+    .option[open] summary .i {transform:rotate(180deg)}
+    .option[open] .signature,.option summary:hover .signature,.option[open] summary .i {color:var(--link)}
+    .option[open] {background:var(--surface);box-shadow:0 0 0 1px var(--line);border-color:transparent;border-radius:10px;margin:6px 0}
+    .option[open] summary {padding:17px 18px 10px}
+    .option-info {padding:0 18px 19px;color:var(--body);font-size:14px;line-height:1.9;overflow-wrap:anywhere}
+    .option-meta {display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;font-size:12px;margin-bottom:9px;color:var(--muted)}
+    .option-meta code {margin-left:7px;font-size:13px;color:var(--ink)}
+    .option-meta a {display:inline-flex;align-items:center;gap:5px;color:var(--link);margin-left:auto}
+    .option-meta a:hover {text-decoration:underline}
+    .option-meta .i {width:15px;height:15px}
+    .option-info p code {color:var(--ink);background:var(--faint);padding:2px 4px;border-radius:4px}
+    .catalog-footer,#pages {display:flex;align-items:center;gap:5px}
+    .catalog-footer {margin-top:18px;flex-wrap:wrap;gap:10px}
+    #pages button {font-size:14px;min-width:34px;height:34px;border-radius:7px}
+    #pages button[aria-current] {background:var(--ink);color:var(--paper)}
+    #pages button:disabled {opacity:.42;cursor:default}
+    #pages .i {width:17px;height:17px;vertical-align:middle}
+    #pages button:first-child .i {transform:rotate(180deg)}
+    #no-options {padding:45px 8px;text-align:center}
+    #no-options .text-link,#options .reference .text-link {margin-top:0}
+    #options .reference {font-size:13px;color:var(--muted)}
+    @media(max-width:1000px) {
+      .nav {gap:18px;font-size:13px}
+      .lesson {gap:4%;grid-template-columns:minmax(0,42%) minmax(0,1fr)}
+      .lesson,.syntax-intro {font-size:14px}
+      .lesson .sample .copy span {display:none}
+      .syntax-list {column-gap:12px}
+      .controls {gap:20px}
+      .tablist {gap:20px}
+      #demo-panel {padding:18px}
+      .run-grid {grid-template-columns:minmax(0,1fr) 23%;gap:20px}
+      #categories button {padding:10px}
+      .reference-layout {gap:3%}
+      .option summary {grid-template-columns:minmax(0, 42%) 1fr 18px;gap:9px}
+    }
+    @media(max-width:850px) {
+      .syntax-intro,.lesson {grid-template-columns:minmax(0,1fr);gap:16px}
+      .lesson {margin-top:28px;padding-top:28px}
+      .anatomy {padding:18px}
+      .anatomy .copy span {display:none}
+      #basic-syntax {max-width:none}
+      .nav-github .external,.nav-github span,.tab-full {display:none}
+      .nav-github {justify-content:center;width:36px}
+      .demo-note>span {float:none;display:block}
+      .demo-note summary {margin:6px 0 0}
+      .run-grid {grid-template-columns:100%;gap:15px}
+      .gallery {display:flex;gap:15px;align-items:center}
+      .gallery figcaption {gap:4px;flex-direction:column;align-items:start;margin:0}
+      #frames {flex:1;grid-template-columns:repeat(12,1fr);gap:4px}
+      .frame {font-size:10px}
+      .option-heading {display:block}
+      .search-box {margin-top:16px}
+      .reference-layout {margin-top:15px;display:block}
+      .category-box {position:static}
+      #categories {display:none}
+      #category-select {display:block;max-width:100%;width:100%;padding:10px;font-size:14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+      .catalog-toolbar {padding:14px 0 8px}
+    }
+    @media(max-width:600px) {
+      #syntax .anatomy {padding:14px 16px;align-items:start;gap:12px}
+      #basic-syntax {display:grid;grid-template-columns:1fr;gap:0;font-size:15px}
+      #basic-syntax span {display:flex;justify-content:space-between;align-items:center;padding:7px 0}
+      #basic-syntax span+span {border-top:1px solid #404147}
+      #basic-syntax span:after {margin:0;padding:0;border:0;font-size:12px}
+      .lesson h3 {font-size:19px}
+      .syntax-list {grid-template-columns:1fr;gap:3px}
+      .syntax-list dd+dt {margin-top:12px}
+      .pair-demo .switch button {font-size:12px;padding-inline:1px}
+      .csv-walk {padding:14px}
+      .csv-walk pre {font-size:12px}
+      .gallery {display:block}
+      .gallery figcaption {flex-direction:row;align-items:center;margin-bottom:8px}
+      #frames {grid-template-columns:repeat(6,1fr);gap:6px}
+      #demo-panel .cmd {font-size:12px;gap:6px}
+      #demo-panel {padding:14px}
+      .run-grid {padding:14px 0}
+      .console {font-size:11px}
+      .run-stats {gap:1.1ch;flex-wrap:wrap;row-gap:0}
+      .job-grid {grid-template-columns:3ch 4ch 7ch 7ch max-content;gap:1ch}
+      .history .pid,.history .folder {display:none}
+      .player {gap:6px}
+      #toggle-demo {min-width:32px;min-height:36px;justify-content:center}
+      #toggle-demo span {display:none}
+      #speed {padding:4px}
+      .tablist {gap:10px}
+      .controls {gap:10px;padding-inline:14px}
+      .sample .copy span {display:none}
+      .sample {gap:6px;padding:10px}
+      .option summary {grid-template-columns:minmax(0,1fr) 20px;gap:4px 8px;padding:14px 2px}
+      .option summary .i {grid-column:2;grid-row:1/3}
+      .option[open] summary {padding:14px 12px 8px}
+      .option-info {padding:0 12px 14px}
+      .catalog-footer {justify-content:center}
+      #pages button {min-width:30px}
+    }
+    @media(max-width:480px) {
+      .tablist {gap:5px}
+      .controls {padding-inline:10px;gap:7px}
+      .run-stats b {display:none}
+      #elapsed {margin-left:auto}
+    }
+    @media(max-width:370px) {
+      .run-stats {font-size:10px}
+      .tablist [role=tab] {font-size:11px}
+      .controls {gap:4px;padding-inline:8px}
+    }
     @media(prefers-reduced-motion: reduce) {
       html {scroll-behavior:auto}
       *,*::before,*::after {transition:none!important}
@@ -326,6 +617,11 @@
     <symbol id="hamburger" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
     <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/></symbol>
     <symbol id="moon" viewBox="0 0 24 24"><path d="M20.8 14.2A9.2 9.2 0 0 1 9.8 3.1 9.1 9.1 0 1 0 20.8 14.2Z"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></symbol>
+    <symbol id="restart" viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.3 8.3 0 1 1 1.8 8"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+    <symbol id="link" viewBox="0 0 24 24"><path d="m10 14 4-4M8 15l-1 1a4 4 0 0 0 6 6l4-4a4 4 0 0 0 0-6M16 9l1-1a4 4 0 0 0-6-6l-4 4a4 4 0 0 0 0 6"/></symbol>
     <symbol id="play" viewBox="0 0 24 24"><path d="M6 3.5v17L20 12Z"/></symbol>
     <symbol id="git" viewBox="0 0 24 24"><path d="M12 .7A11.55 11.55 0 0 0 8.35 23.2c.57.11.78-.25.78-.55l-.02-2.16c-3.18.68-3.85-1.35-3.85-1.35-.52-1.33-1.27-1.68-1.27-1.68-1.03-.7.08-.7.08-.7 1.14.08 1.74 1.18 1.74 1.18 1.02 1.76 2.67 1.26 3.33.96.1-.74.4-1.25.73-1.54-2.55-.29-5.22-1.28-5.22-5.7 0-1.26.44-2.29 1.18-3.09-.12-.3-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.24 11.24 0 0 1 5.78 0c2.21-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.75.12 3.05 1 1.09 1.18 2.06 1.18 3.09 0 4.43-2.7 5.4-5.25 5.68.43.36.79 1.07.79 2.16l-.01 3.14c0 .3.2.67.79.55A11.55 11.55 0 0 0 12 .7Z"/></symbol>
     <symbol id="apple" viewBox="0 0 24 24"><path d="M17.2.5c0 2.1-1 3.6-2.1 4.5-.9.8-2.1 1.3-3.4 1.2-.1-1.7.9-3.5 2-4.4C14.8.9 16.1.4 17.2.5ZM20.8 8.2c-4.1 2.4-3.4 8 1 9.6-1.1 2.8-3.1 5.8-5.3 5.8-1.6 0-2.4-1-4.3-1-1.8 0-3 1-4.4 1-2.9 0-6.5-6.2-6.5-11.1 0-5.4 4.5-8 8-6.3 1.5.7 2 .8 3.6.1 2.6-1.2 5.9-.9 7.9 1.9Z"/></symbol>
@@ -342,7 +638,7 @@
     <div class="wrap top-inner">
       <a class="brand" href="#main" aria-label="rarallel トップ"><svg class="mark" aria-hidden="true"><use href="#logo"/></svg>rarallel</a>
       <nav id="nav" class="nav" aria-label="メイン">
-        <a href="#examples">使用例</a><a href="#features">機能</a><a href="#performance">ベンチマーク</a><a href="#compatibility">互換性</a>
+        <a href="#examples">使用例</a><a href="#features">機能</a><a href="#syntax">書式</a><a href="#options">オプション</a><a href="#performance">ベンチマーク</a><a href="#compatibility">互換性</a>
       </nav>
       <div class="nav-tools">
         <button class="theme icon-btn" type="button" aria-label="ダークモードに切り替え">
@@ -406,14 +702,56 @@
       <div class="controls">
         <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
         <div class="tablist" role="tablist" aria-label="使用例の種類">
-          <button id="basic" role="tab" aria-selected="true" aria-controls="example">基本<span class="tab-full">の並列実行</span></button>
-          <button id="csv" role="tab" aria-selected="false" aria-controls="example" tabindex="-1">CSV 処理</button>
+          <button id="demo" role="tab" aria-selected="true" aria-controls="demo-panel">実行デモ</button>
+          <button id="basic" role="tab" aria-selected="false" aria-controls="example" tabindex="-1">基本<span class="tab-full">の並列実行</span></button>
+          <button id="csv" role="tab" aria-selected="false" aria-controls="example" tabindex="-1">CSV<span class="tab-full"> 処理</span></button>
           <button id="gpu" role="tab" aria-selected="false" aria-controls="example" tabindex="-1">GPU<span class="tab-full"> 割り当て</span></button>
-          <button id="resume" role="tab" aria-selected="false" aria-controls="example" tabindex="-1">ログと再開</button>
+          <button id="resume" role="tab" aria-selected="false" aria-controls="example" tabindex="-1">ログ<span class="tab-full">と再開</span></button>
         </div>
-        <button class="copy" data-copy="command" aria-label="コマンドをコピー"><svg class="i" aria-hidden="true"><use href="#copy"/></svg><span>コピー</span></button>
+        <button class="copy" data-copy="demo-command" aria-label="コマンドをコピー"><svg class="i" aria-hidden="true"><use href="#copy"/></svg><span>コピー</span></button>
       </div>
-      <div class="example-body" id="example" role="tabpanel" aria-labelledby="basic" tabindex="0">
+      <div id="demo-panel" role="tabpanel" aria-labelledby="demo" tabindex="0">
+        <div class="cmd"><span class="prompt" aria-hidden="true">$</span><pre id="demo-command">rarallel --plain -j4 --csv --header : --tui --summary --plus --tagstring '[{#}/{##}]' --joblog target/demo/jobs.tsv --exec python3 scripts/demo-worker.py '{job_id}' '{real}' '{imag}' '{size}' '{iterations}' :::: target/demo/jobs.csv</pre></div>
+        <div class="run-grid">
+          <div class="console" aria-label="実行ログと進捗" aria-live="off">
+            <div class="history" id="history"></div>
+            <div id="live">
+              <div class="run-stats"><b>rarallel</b> <span id="running"></span> <span id="success"></span> <span class="failed">0 failed</span> <span id="elapsed"></span></div>
+              <div class="gauge"><span id="percent"></span><div><div id="meter"></div></div></div>
+              <div class="job-table" role="region" aria-label="実行中のジョブ" tabindex="0">
+                <div class="job-grid job-heading"><span>JOB</span><span>SLOT</span><span>ELAPSED</span><span>COMMAND</span><span>ARGS</span></div>
+                <div id="active-jobs"></div>
+              </div>
+            </div>
+            <div id="finished" hidden></div>
+          </div>
+          <figure class="gallery">
+            <figcaption class="row"><span>ジュリア集合 <code>PNG</code></span><span id="image-count"></span></figcaption>
+            <div id="frames" aria-label="ジョブごとの生成画像"></div>
+          </figure>
+        </div>
+        <div class="player row">
+          <button id="toggle-demo" class="row" aria-label="一時停止"><svg class="i solid" aria-hidden="true"><use href="#pause"/></svg><span>一時停止</span></button>
+          <button id="restart-demo" aria-label="最初から再生" title="最初から再生"><svg class="i" aria-hidden="true"><use href="#restart"/></svg></button>
+          <input id="seek" type="range" min="0" max="34.3" step="0.01" value="0" aria-label="デモの再生位置">
+          <span id="screen-time"></span>
+          <select id="speed" aria-label="再生速度"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select>
+        </div>
+        <div class="demo-note">
+          <span>12 枚の画像を 4 並列で生成。macOS での実行記録を再現しています。<a href="#syntax-csv">このコマンドの読み方</a></span>
+          <details id="prep">
+            <summary>手元で試す</summary>
+            <p>リポジトリ直下で <code>rarallel</code> に PATH を通し、Python 3 で CSV を生成してから上のコマンドを実行します。画像とログは <code>target/demo/</code> に保存し、再実行時に同名のファイルを上書きします。</p>
+            <div class="sample"><pre id="generate">python3 scripts/demo-job-generator.py --jobs 12 -o target/demo/jobs.csv</pre><button class="copy" data-copy="generate" aria-label="CSV 生成コマンドをコピー"><svg class="i" aria-hidden="true"><use href="#copy"/></svg><span>コピー</span></button></div>
+            <p class="demo-flags">デモで使うオプション
+              <a href="#opt-plain">--plain</a> <a href="#opt-jobs">-j4</a> <a href="#opt-csv">--csv</a>
+              <a href="#opt-header">--header</a> <a href="#opt-tui">--tui</a> <a href="#opt-summary">--summary</a>
+              <a href="#opt-plus">--plus</a> <a href="#opt-tag-string">--tagstring</a> <a href="#opt-joblog">--joblog</a> <a href="#opt-exec">--exec</a>
+            </p>
+          </details>
+        </div>
+      </div>
+      <div class="example-body" hidden id="example" role="tabpanel" aria-labelledby="basic" tabindex="0">
         <div class="example-code">
           <div class="cmd"><span class="prompt" aria-hidden="true">$</span><pre id="command">rarallel -j4 -k echo '{}' ::: alpha beta gamma delta</pre></div>
           <pre id="output" aria-label="出力例">alpha
@@ -445,18 +783,176 @@ delta</pre>
           <svg class="i" aria-hidden="true"><use href="#layers"/></svg>
           <h3>大きな入力を分割</h3>
           <p><code>--pipe</code> で入力をレコードの境界で分け、複数のジョブに配信。まとめて出力するデータがメモリ予算を超えると、一時ファイルに退避します。</p>
+          <a class="text-link" href="#opt-pipe"><code>--pipe</code> の使い方<svg class="i"><use href="#arrow"/></svg></a>
         </article>
         <article class="feature">
           <svg class="i" aria-hidden="true"><use href="#chip"/></svg>
           <h3>GPU やポートを割り当て</h3>
           <p><code>--pool gpu=0,1</code> でプールを作ると、各ジョブは <code>{@gpu}</code> で番号を取得できます。ジョブが終わると番号をプールに戻し、同じ実行内で再利用します。</p>
+          <a class="text-link" href="#opt-pool"><code>--pool</code> の使い方<svg class="i"><use href="#arrow"/></svg></a>
         </article>
         <article class="feature">
           <svg class="i" aria-hidden="true"><use href="#sliders"/></svg>
           <h3>進捗を確認して再開</h3>
           <p><code>--tui</code> で実行中のジョブや失敗を確認。TSV、JSONL、SQLite にログを残し、<code>--resume-failed</code> で失敗・未実行のジョブだけを再実行できます。</p>
+          <a class="text-link" href="#opt-tui"><code>--tui</code> の使い方<svg class="i"><use href="#arrow"/></svg></a>
         </article>
       </div>
+    </section>
+
+    <section id="syntax" class="section wrap" aria-labelledby="syntax-title">
+      <div class="section-label" lang="en">COMMAND SYNTAX</div>
+      <div class="syntax-head">
+        <h2 id="syntax-title">書式と入力の読み方</h2>
+        <div class="switch shell-picker" role="group" aria-label="書式の実行例のシェル">
+          <button data-syntax-shell="sh" aria-pressed="true">POSIX シェル</button>
+          <button data-syntax-shell="pwsh" aria-pressed="false">PowerShell 7+</button>
+        </div>
+      </div>
+      <p class="section-text">GNU Parallel と rarallel では、コマンドのひな形を一度書き、入力を差し替えながら実行します。<a href="#syntax-placeholders">置換記号の一覧</a>を含むこのセクションの実行例は、POSIX シェルと PowerShell 7 以降で切り替えられます。</p>
+      <p class="section-text" id="pwsh-tip" hidden>PowerShell から起動しても、子ジョブが使うシェルは別に選ばれます。例では <a href="#opt-shell"><code>--shell pwsh</code></a> で明示し、<a href="#opt-quote"><code>-q</code></a> で展開後の各引数を引用します。置換記号は呼び出し側で解釈されないように単一引用符で囲みます。</p>
+      <div class="sample anatomy">
+        <code id="basic-syntax"><span data-part="実行ツール">rarallel</span> <span data-part="オプション" data-pwsh="-j2 -k --shell pwsh -q">-j2 -k</span> <span data-part="コマンドのひな形" data-pwsh="Write-Output '{}'">echo '{}'</span> <span data-part="区切り">:::</span> <span data-part="入力値">A B C</span></code>
+        <button class="copy" data-copy="basic-syntax" aria-label="基本のコマンドをコピー"><svg class="i" aria-hidden="true"><use href="#copy"/></svg><span>コピー</span></button>
+      </div>
+      <div class="syntax-intro">
+        <p><code>{}</code> に <code>A</code>、<code>B</code>、<code>C</code> が入り、<code data-pwsh="Write-Output A">echo A</code>、<code data-pwsh="Write-Output B">echo B</code>、<code data-pwsh="Write-Output C">echo C</code> の 3 件がジョブになります。<a href="#opt-jobs"><code>-j2</code></a> で同時実行を最大 2 件に制限し、<a href="#opt-keep-order"><code>-k</code></a> で出力を入力順にそろえます。既定は完了順です。</p>
+        <p>rarallel のオプションはコマンド名の前に置きます。<code>-j2</code> は <code>--jobs 2</code> や <code>--jobs=2</code> と同じ指定です。<code>--</code> でオプションの読み取りを終了できます。<a href="#options">オプション一覧</a>の <code>|</code> は選択肢、<code>[ ]</code> は省略できる値を示します。</p>
+      </div>
+
+      <article class="lesson" id="syntax-input">
+        <div>
+          <h3><span>01</span> 入力元を選ぶ</h3>
+          <p>コロンが 3 つなら値を直接、4 つなら値を読み込むファイル名を並べます。区切りは前後に空白を入れて独立した引数にします。</p>
+          <p>通常の引数入力で置換記号を省くと、末尾に <code>{}</code> が補われます。<code data-pwsh="rarallel -k --shell pwsh -q Write-Host hello ::: A B">rarallel -k echo hello ::: A B</code> なら <code>hello A</code> と <code>hello B</code> が出力されます。コマンド自体を省くと入力がコマンドとして実行されるため、信頼できる入力に限ってください。</p>
+        </div>
+        <dl class="syntax-list">
+          <dt><code>:::</code></dt>
+          <dd>空白を含む値は引用符で囲むと 1 件になります。<code data-pwsh="rarallel -k --shell pwsh -q Write-Output '{}' ::: 'New York' Tokyo">rarallel -k echo '{}' ::: 'New York' Tokyo</code></dd>
+          <dt><code>::::</code></dt>
+          <dd>ファイルを 1 行ずつ読みます。1 ファイルなら <a href="#opt-arg-file"><code>-a names.txt</code></a> でも指定できます。<code data-pwsh="rarallel -k --shell pwsh -q Write-Output '{}' :::: names.txt">rarallel -k echo '{}' :::: names.txt</code></dd>
+          <dt>標準入力</dt>
+          <dd>入力元の指定を省くと、既定では 1 行が 1 件です。<code data-pwsh="'A','B' | rarallel -k --shell pwsh -q Write-Output '{}'">printf 'A\nB\n' | rarallel -k echo '{}'</code></dd>
+          <dt><a href="#opt-pipe"><code>--pipe</code></a></dt>
+          <dd>入力をブロックに分け、各ジョブの標準入力に渡します。<code data-pwsh="'A','B' | rarallel --pipe --shell pwsh '([Console]::In.ReadToEnd().TrimEnd().Split([char]10)).Length'">printf 'A\nB\n' | rarallel --pipe wc -l</code></dd>
+        </dl>
+      </article>
+
+      <article class="lesson" id="syntax-pairs">
+        <div>
+          <h3><span>02</span> 入力を組み合わせる</h3>
+          <p>入力元を 2 つ並べると、<code>{1}</code> は最初の入力元の値、<code>{2}</code> は次の入力元の値に置き換わります。組み合わせ方を切り替えて、ジョブ数と出力を比べてみましょう。</p>
+          <p>ファイルでも同じ規則です。<code>:::: a.txt :::: b.txt</code> は全組み合わせ、<code>:::: a.txt ::::+ b.txt</code> は同じ行番号同士を短い方の末尾まで組み合わせます。</p>
+        </div>
+        <div class="pair-demo">
+          <div class="switch" role="group" aria-label="入力の組み合わせ方">
+            <button data-pair="product" aria-pressed="true">全組み合わせ</button>
+            <button data-pair="zip" aria-pressed="false">順に対応</button>
+            <button data-pair="cycle" aria-pressed="false">繰り返し</button>
+          </div>
+          <div class="sample cmd">
+            <pre id="pair-command">rarallel -k echo '{1}-{2}' ::: A B ::: 1 2 3</pre>
+            <button class="copy" data-copy="pair-command" aria-label="組み合わせの例をコピー"><svg class="i" aria-hidden="true"><use href="#copy"/></svg><span>コピー</span></button>
+          </div>
+          <div aria-live="polite" aria-atomic="true">
+            <div class="pair-output"><strong id="pair-count"></strong><ol id="pair-values" aria-label="各ジョブの出力"></ol></div>
+            <p id="pair-note"></p>
+          </div>
+        </div>
+      </article>
+
+      <article class="lesson" id="syntax-placeholders" aria-labelledby="field-title">
+        <div class="syntax-head">
+          <h3 id="field-title"><span>03</span> 置換記号を使い分ける</h3>
+          <div class="switch shell-picker" role="group" aria-label="置換例のシェル">
+            <button data-syntax-shell="sh" aria-pressed="true">POSIX シェル</button>
+            <button data-syntax-shell="pwsh" aria-pressed="false">PowerShell 7+</button>
+          </div>
+        </div>
+        <p>各行を開くと、入力と結果に対応する実行例をコピーできます。「通常」は <code>--plus</code> なしで使える記号です。<a href="#opt-plus"><code>--plus</code></a> や <a href="#opt-match"><code>--match</code></a> など、必要なオプションは各例に含めています。</p>
+        <div class="field-controls">
+          <label class="search-box">
+            <svg class="i" aria-hidden="true"><use href="#search"/></svg>
+            <input type="search" id="find-field" aria-label="置換記号や用途を検索" placeholder="例　{/.}、連番、--match" autocomplete="off" autocapitalize="off" spellcheck="false">
+          </label>
+          <div class="switch" role="group" aria-label="置換記号の絞り込み">
+            <button data-field-mode="all" aria-pressed="true">すべて</button>
+            <button data-field-mode="base" aria-pressed="false">通常</button>
+            <button data-field-mode="plus" aria-pressed="false">--plus</button>
+          </div>
+        </div>
+        <div class="catalog-toolbar row">
+          <span id="field-count" role="status"></span>
+          <button id="expand-fields">全分類を開く</button>
+        </div>
+        <div id="field-list"></div>
+        <div id="no-fields" hidden>一致する記号がありません。<button class="text-link" id="reset-fields">絞り込みを解除</button></div>
+        <div class="field-tips">
+          <p><code>{#}</code> はジョブ連番、<code>{%}</code> は初回のスロット番号です。再試行時の現在のスロットは環境変数 <code>PARALLEL_JOBSLOT</code> で確認できます。</p>
+          <p><a href="#opt-dry-run"><code>--dry-run</code></a> を付けると、実行せずに展開後のコマンドを確認できます。</p>
+        </div>
+        <div class="sample"><pre id="path-command" data-pwsh="rarallel --dry-run --shell pwsh -q Write-Output '{/.}' ::: dir/archive.tar.gz">rarallel --dry-run echo '{/.}' ::: dir/archive.tar.gz</pre><button class="copy" data-copy="path-command" aria-label="パス置換の例をコピー"><svg class="i" aria-hidden="true"><use href="#copy"/></svg><span>コピー</span></button></div>
+      </article>
+
+      <article class="lesson" id="syntax-csv">
+        <div>
+          <h3><span>04</span> デモの CSV を読み解く</h3>
+          <p>冒頭のデモでは <code>:::: target/demo/jobs.csv</code> から入力を読みます。<a href="#opt-csv"><code>--csv</code></a> で列に分け、<a href="#opt-header"><code>--header :</code></a> で先頭行を列名として使います。ここでの <code>:</code> は <code>--header</code> に渡す値です。見出しはジョブに含みません。</p>
+          <p><code>{job_id}</code> は CSV の第 1 列、<code>{size}</code> は第 4 列です。<code>{#}</code> は rarallel が付ける連番なので、CSV に書かれた ID と異なることもあります。<a href="#opt-tag-string"><code>--plus --tagstring '[{#}/{##}]'</code></a> は最初のジョブの出力に <code>[1/12]</code> を付けます。</p>
+          <a class="text-link" href="#examples" id="back-to-demo">実行デモを見る<svg class="i" aria-hidden="true"><use href="#arrow"/></svg></a>
+        </div>
+        <div>
+          <dl class="csv-walk">
+            <dt>jobs.csv の先頭 2 行</dt>
+            <dd><pre>job_id,real,imag,size,iterations
+1,-0.4236725355,0.6552482344,1600,400</pre></dd>
+            <dt>コマンドのひな形</dt>
+            <dd><pre><span class="python" data-pwsh="python">python3</span> scripts/demo-worker.py <span>'{job_id}' '{real}' '{imag}' '{size}' '{iterations}'</span></pre></dd>
+            <dt>1 件目に実行するコマンド</dt>
+            <dd><pre><span class="python" data-pwsh="python">python3</span> scripts/demo-worker.py <span>1 -0.4236725355 0.6552482344 1600 400</span></pre></dd>
+          </dl>
+          <div class="sample">
+            <pre id="csv-command" data-pwsh="'job_id,real,imag,size,iterations','1,-0.4236725355,0.6552482344,1600,400' | rarallel --csv --header : --dry-run --exec python scripts/demo-worker.py '{job_id}' '{real}' '{imag}' '{size}' '{iterations}'">printf '%s\n' 'job_id,real,imag,size,iterations' '1,-0.4236725355,0.6552482344,1600,400' | rarallel --csv --header : --dry-run --exec python3 scripts/demo-worker.py '{job_id}' '{real}' '{imag}' '{size}' '{iterations}'</pre>
+            <button class="copy" data-copy="csv-command" aria-label="CSV の展開を確認する例をコピー"><svg class="i" aria-hidden="true"><use href="#copy"/></svg><span>コピー</span></button>
+          </div>
+          <p><code>--dry-run</code> で展開だけを確認する例です。実行時は Python 3 の起動名を環境に合わせてください。</p>
+          <p>引用符は呼び出し元のシェルが記号を解釈するのを防ぎます。rarallel 独自の <a href="#opt-exec"><code>--exec</code></a> は展開した引数を一つずつ直接渡すため、空白のある値も 1 引数のままです。ジョブ内で <code>|</code> や <code>&gt;</code> を使う場合は通常のシェル実行を選びます。</p>
+        </div>
+      </article>
+    </section>
+
+    <section id="options" class="section wrap" aria-labelledby="options-title">
+      <div class="section-label" lang="en">OPTION REFERENCE</div>
+      <div class="option-heading">
+        <div>
+          <h2 id="options-title">オプション一覧</h2>
+          <p class="section-text">コマンド名の前に指定します。項目を開くと別名、詳しい動作、POSIX シェルでの実行例を確認できます。</p>
+        </div>
+        <label class="search-box">
+          <svg class="i" aria-hidden="true"><use href="#search"/></svg>
+          <input type="search" id="find-option" placeholder="名前・別名・用途で検索" aria-label="オプション名・別名・用途を検索" autocapitalize="off" autocomplete="off" spellcheck="false">
+        </label>
+      </div>
+      <div class="reference-layout">
+        <div class="category-box">
+          <div id="categories" role="group" aria-label="用途で絞り込み"></div>
+          <select id="category-select" aria-label="用途で絞り込み"></select>
+        </div>
+        <div class="catalog">
+          <div class="catalog-toolbar row">
+            <span id="match-count" role="status"></span>
+            <button type="button" id="expand-options">すべて開く</button>
+          </div>
+          <div id="option-list"></div>
+          <div id="no-options" hidden><p>条件に合うオプションがありません。</p><button class="text-link" id="clear-filter">絞り込みを解除</button></div>
+          <div class="catalog-footer">
+            <button type="button" id="show-all"></button>
+            <nav id="pages" aria-label="オプションのページ"></nav>
+          </div>
+        </div>
+      </div>
+      <p class="reference">この一覧は rarallel が扱う公開オプションを掲載しています。GNU Parallel との違いやサポート対象外の項目は <a class="text-link" href="https://github.com/shuichi/rarallel/blob/main/docs/compatibility.md">互換表<svg class="i" aria-hidden="true"><use href="#ext"/></svg></a> で確認できます。</p>
+      <noscript><p>一覧の検索と表示には JavaScript が必要です。<a href="https://github.com/shuichi/rarallel/blob/main/man/rarallel.1">man ページ</a>でも各オプションを参照できます。</p></noscript>
     </section>
 
     <section class="section wrap two-col" id="performance">
@@ -569,6 +1065,157 @@ cargo build --locked --release</pre>
     </div>
   </dialog>
   <div class="toast" role="status"></div>
+  <script type="application/json" id="option-data">
+  [
+    ["--jobs --max-procs --maxprocs -P -j", "run", "N|PERCENT|FILE", "同時実行するジョブの上限を設定する", "通常の既定値は利用可能な CPU スレッド数で、`-j4`、`-j50%`、`-j+1` のように指定できます。上限ファイルは実行中も読み直し、`4auto` は成否に応じて 4 件まで並列数を調整します。`-j0` は Unix でファイル記述子数に応じて最大 4096、Windows では最大 512 です。", "rarallel -j4 echo '{}' ::: a b c d e", "制限付き対応"],
+    ["--exec", "run", "", "シェルを介さずにプログラムを起動", "展開後の先頭の語を実行ファイルに、残りを個々の引数にします。空白や `$` を含む値も一つの引数として渡せます。パイプや `>` はシェルの構文として解釈されません。`--tui` では実行ファイルと引数を別の列に表示します。", "rarallel --exec printf '%s\\n' '{}' ::: 'a b' '$HOME'", "独自"],
+    ["--keep-order --keeporder -k", "output", "", "並列で実行しながら入力順に出力する", "既定のグループ出力は完了順です。`-k` を付けると先行ジョブの出力を待つため、処理の遅いジョブが先頭にあると後続の結果が見えるまで時間がかかります。", "rarallel -j2 -k 'sleep {}; echo {}' ::: 1 0", "対応"],
+    ["--csv", "input", "", "引用符や改行を含む CSV を列として読み取る", "既定の区切りはカンマで、引用内の改行や二重の引用符を処理します。空行も 1 件として数え、`-r` で除外できます。引数入力では不正な引用を検出すると終了値 255 で停止し、それまでに実行した処理は残ります。", "printf 'id,name\\n1,\"Sato, Taro\"\\n' | rarallel --csv --header : echo '{name}'", "意図的差異"],
+    ["--header", "input", "SPEC", "先頭行の列名を使って各列の値を参照", "`--header :` は先頭行を見出しとして読み、`{name}` などで列を指定できます。区切りは通常タブ、`--csv` ではカンマです。パイプ入力では `:` で先頭 1 行、整数で指定行数のヘッダーを各ブロックに付けます。", "printf 'name\\tscore\\nAki\\t90\\n' | rarallel --header : echo '{name} {score}'", "対応"],
+    ["--pipe --spreadstdin", "pipe", "", "標準入力をブロックに分けてジョブに流す", "既定では改行をレコード境界として、1 MiB を目安に分割したデータを子プロセスの標準入力に渡します。`--block` で目標サイズ、`-N` や `-n` でレコード数を指定できます。通常のストリーム処理では `--bar`、`--eta`、`--shuf` を併用できません。", "printf 'a\\nb\\nc\\nd\\n' | rarallel --pipe -N2 wc -l", "対応"],
+    ["--tui", "output", "", "進捗と実行中のジョブを端末で確認", "標準出力と標準エラーがともに描画可能な端末で、グループ出力のときに有効です。`JOB`、`SLOT`、`ELAPSED`、`COMMAND` を表示し、`--pool` では `RESOURCES`、`--exec` では `ARGS` も表示します。総数が分かる場合は進捗バーも表示します。", "rarallel -j2 --tui --summary --exec sleep '{}' ::: 1 3 2 4", "独自"],
+    ["--pool", "resources", "NAME=LIST", "GPU 番号やポートをジョブに割り当て", "値をカンマ区切りか `8000..8003` のような両端を含む整数範囲で指定します。`{@gpu}` や環境変数 `RARALLEL_POOL_GPU` で参照し、試行終了時に返却します。複数指定では最小のプール容量が並列数の上限になります。排他は同じ起動内に限ります。", "rarallel -j2 --pool gpu=0,1 --pool port=8000..8001 echo '{#}' '{@gpu}' '{@port}' ::: A B C", "独自"],
+    ["--joblog --jl", "log", "FILE", "各ジョブの最終結果を TSV に記録する", "ジョブ連番、開始時刻、所要秒数、送受信量、終了値、シグナル、コマンドなどを GNU 互換の列順で保存します。通常の実行はファイルを初期化するため、前回の記録を使うときは `--resume` または `--resume-failed` を併用してください。`-` は標準出力を指します。", "rarallel --joblog jobs.tsv echo '{}' ::: alpha beta", "対応"],
+    ["--resume-failed --resumefailed", "log", "", "成功済みの連番を除き、失敗・未実行分を処理", "前回のジョブログから成功したジョブの連番を読み、元の入力を使って残りを実行します。入力の内容と順序を前回と同じにしてください。変更を検出したい場合は構造化ログと `--resume-verified` を使います。", "rarallel --joblog jobs.tsv --resume-failed wc -l '{}' :::: files.txt", "対応"],
+    ["--arg-file --argfile -a", "input", "FILE", "ファイルの各レコードをジョブの引数に使用", "通常はファイルの各行を一つの入力として読みます。`-` は標準入力を指し、複数指定すると既定では入力同士の全組み合わせを作ります。`--pipe-part` では分割対象のファイルを指定します。", "printf 'a\\nb\\n' | rarallel -a - -k echo 'item-{}'", "対応"],
+    ["--arg-file-sep --argfilesep", "input", "STRING", "ファイル入力の開始を示す区切りを変更", "既定の `::::` を別の文字列に置き換えます。後ろに並べたファイルから引数を読み取ります。空文字や `--arg-sep` と同じ区切りは使えません。", "printf 'a\\nb\\n' | rarallel --arg-file-sep @@ echo @@ -", "対応"],
+    ["--arg-sep --argsep", "input", "STRING", "引数リストの開始を示す区切りを変更", "既定の `:::` を別の文字列に置き換えます。`:::` 自体をジョブへの引数に含めたい場合に使えます。空文字やファイル入力の区切りと同じ値は指定できません。", "rarallel --arg-sep @@ echo ':::' '{}' @@ a b", "対応"],
+    ["--bar", "output", "", "進捗率と残り件数を標準エラーに表示", "進捗率と完了・残件数、入力値を表示し、進捗率は行単位で他のツールからも読み取れます。総数が分からない場合は先に入力を数えます。通常の `--pipe` とは併用できません。", "rarallel --bar -j2 sleep ::: 1 2 1 2", "意図的差異"],
+    ["--basenameextensionreplace --bner", "replace", "STRING", "拡張子を除いたファイル名の置換記号を変更", "`{/.}` の代わりに使う文字列を指定します。親ディレクトリと最後の拡張子を取り除くため、`data/log.tar.gz` は `log.tar` になります。", "rarallel --bner STEM echo 'STEM.csv' ::: data/log.tar.gz", "対応"],
+    ["--basenamereplace --bnr", "replace", "STRING", "ファイル名だけを取り出す置換記号を変更", "`{/}` の代わりに使う文字列を指定します。ディレクトリ部分を取り除き、ファイル名と拡張子は残します。", "rarallel --bnr NAME echo NAME ::: src/main.rs src/ui.rs", "対応"],
+    ["--bg", "terminal", "", "セマフォでジョブをバックグラウンド実行", "Unix のセマフォでは既定の動作です。空き枠を確保してジョブを起動すると呼び出し元に戻り、枠はジョブ終了まで保持します。Windows や対話確認を伴う実行では `--fg` が必要です。", "rarallel --semaphore --id demo --bg sleep 1", "対応"],
+    ["--bin", "pipe", "COLUMN", "数値列を使って固定ワーカーに行を振り分ける", "`--pipe` で 1 始まりの列番号か列名を選び、数値をワーカー数で割った余りで割り当てます。2 並列なら 1 と 3 は同じワーカーです。列名指定ではヘッダーを消費し、並列数の動的変更や再試行は使えません。", "printf '1,a\\n2,b\\n3,c\\n' | rarallel -j2 --pipe --bin 1 -C, 'echo worker-{%}; cat'", "制限付き対応"],
+    ["--block-size --blocksize --block", "pipe", "SIZE", "パイプ入力を分割する目標サイズを設定", "`--pipe` の既定は 1 MiB です。`1K` は 1024 バイト、`1k` は 1000 バイトを表し、実際のサイズはレコード境界で変わります。負の整数はスロット当たりの目標分割数で、標準入力は一度ファイルに退避します。", "printf 'one\\ntwo\\nthree\\n' | rarallel --pipe --block 8 wc -l", "対応"],
+    ["--block-timeout --blocktimeout --bt", "pipe", "TIME", "低速な入力を一定時間で区切って処理", "通常の `--pipe` で、ブロックが満たされる前でも読み取り済みの完全なレコードを送り出します。最小は 1 秒で、`1m30s` などの指定ができ、秒未満は切り捨てます。`--tee`、`--bin`、`--shard`、`--pipe-part` では値の検査だけを行います。", "(echo one; sleep 2; echo two) | rarallel --pipe --block-timeout 1 cat", "制限付き対応"],
+    ["--buffer-limit", "output", "SIZE", "出力ストリームごとのバッファ上限を設定", "既定は標準出力と標準エラーそれぞれ 1 MiB です。グループ出力では上限を超えたストリームを一時ファイルへ移します。`--tmpdir` で退避先を選べます。`KiB` は 1024 バイト、`KB` は 1000 バイトです。", "rarallel --buffer-limit 256KiB -k echo ::: alpha beta", "独自"],
+    ["--cat", "pipe", "", "各ブロックを一時ファイルでジョブに渡す", "入力をブロックに分けて一時ファイルに書き、`{}` をそのパスに置き換えます。ファイルを開き直したり、途中に移動したりするコマンドに便利です。`--fifo` や `--round-robin` とは併用できません。", "printf 'a\\nb\\nc\\n' | rarallel --cat --block 4 'wc -l \u003c {}'", "対応"],
+    ["--check", "run", "", "ジョブの起動前にオプションと構文を検査", "設定やオプションの組み合わせ、テンプレートの構文を検査して終了します。`--dry-run` と違い出力ファイルを作成しません。入力の中身や実行ファイルの存在、実行結果までは保証しません。", "rarallel --check -j4 --pool gpu=0,1 echo '{@gpu}' '{}' ::: a b", "独自"],
+    ["--cleanup", "output", "", "テンプレートから生成したファイルを試行後に削除", "`--template` の出力先は新規ファイルに限定され、各試行が終わると生成したファイルを削除します。ジョブが別のファイルに差し替えた場合は残します。テンプレート指定がなければ警告して処理を続けます。", "rarallel --template 'config.in=job-{#}.txt' --cleanup cat 'job-{#}.txt' ::: a b", "意図的差異"],
+    ["--colsep --col-sep -C", "input", "REGEX", "入力レコードを正規表現で列に分割", "`{1}`、`{2}` のように 1 始まりの番号で各列を参照します。区切りの捕捉グループも列に入り、既定では各列の前後の空白を取り除きます。`--csv` と併用する場合は 1 バイトの区切り文字を指定します。", "printf 'a:10\\nb:20\\n' | rarallel -C ':' echo '{2} {1}'", "制限付き対応"],
+    ["--color --colour", "output", "", "ジョブ連番に応じて出力行を色分け", "標準出力と標準エラーの行をジョブごとに色分けします。端末以外への出力にも ANSI 制御文字を付けます。`--ungroup` では装飾を加えずに出力します。", "rarallel --color echo 'item-{}' ::: red green blue", "対応"],
+    ["--color-failed --colour-failed --colorfailed --colourfailed --color-fail --colour-fail --colorfail --colourfail --cf", "output", "", "失敗したジョブの出力行を赤い背景で強調", "グループ出力で終了値が 0 以外のジョブを目立たせます。`--color` と併用すると失敗時の色が優先されます。出力をリダイレクトした場合も ANSI 制御文字が含まれます。", "rarallel --color-failed 'echo job-{}; exit {}' ::: 0 1", "対応"],
+    ["--combine-exec --combineexec --combineexecutable --combine-executable", "config", "FILE", "rarallel と実行ファイルを一つにまとめる", "POSIX 環境で、指定コマンドの実行ファイルと rarallel を含む自己展開スクリプトを新規作成します。既存ファイルには上書きしません。実行先は同じ OS・CPU 向けで、`base64` と実行可能な一時領域が必要です。", "rarallel --combineexec print-items --exec /bin/echo '{}' ::: a b", "OS 制約"],
+    ["--compress", "output", "", "ジョブの出力を圧縮してバッファに保存", "外部の圧縮プログラムを自動で選び、利用できなければ非圧縮で処理します。`--use-compress-program` と `--use-decompress-program` でコマンドを指定できます。圧縮や展開の失敗はジョブの失敗として扱います。", "rarallel -k --compress echo ::: first second", "意図的差異"],
+    ["--ctag", "output", "", "入力値をタグにして出力行を色分け", "各行の先頭に入力値とタブを付け、標準出力と標準エラーをジョブごとに色分けします。タグを変更する場合は `--ctag-string` を使います。リダイレクト先にも ANSI 制御文字が出力されます。", "rarallel --ctag 'echo processed; : {}' ::: alpha beta", "対応"],
+    ["--ctag-string --ctagstring", "output", "PATTERN", "指定パターンのタグを付けて出力を色分け", "置換記号を展開したタグとタブを各行の先頭に付け、ジョブごとに色分けします。`--tagstring` に有効なパターンも指定した場合はそちらのタグを優先します。", "rarallel --ctag-string 'job-{#}' echo ::: alpha beta", "対応"],
+    ["--debug -D", "config", "TOPIC", "指定した処理の診断情報を標準エラーに出力", "`init`、`run`、`autojobs`、`limit`、`all` を指定できます。例えば `run` では実行開始時のジョブ連番とコマンドを確認できます。コマンドは実際に起動します。", "rarallel --debug run echo ::: a b", "意図的差異"],
+    ["--delay", "run", "TIME", "ジョブを起動する間隔に下限を設定", "先行ジョブを起動してから次を起動するまでの最短時間を指定します。単位なしは秒で、`0.5` や `500ms`、`1m30s` も使えます。既定では待ち時間を設けません。", "rarallel -j4 --delay 0.5 echo ::: a b c d", "対応"],
+    ["--delimiter -d", "input", "STRING", "入力レコードを区切る文字列を指定", "既定の改行の代わりに指定した文字列で入力を分け、区切り自体は引数に含めません。複数バイトの区切りや `\\t`、`\\x3a` などのエスケープを使えます。CSV のレコード区切りは 1 バイトに限ります。", "printf 'a::b::c' | rarallel -d '::' -k echo", "対応"],
+    ["--dirnamereplace --dnr", "replace", "STRING", "親ディレクトリを表す置換記号を変更", "`{//}` の代わりに使う文字列を指定します。例えば `data/part/a.csv` を入力すると、目印は `data/part` に置き換わります。", "rarallel --dnr DIR echo DIR ::: data/part/a.csv", "対応"],
+    ["--dry-run --dryrun --dr", "run", "", "展開したコマンドを実行前に確認", "各ジョブで置換を適用したコマンドを表示し、対象のコマンドは起動しません。`--workdir` のディレクトリ作成、`--template` の書き込み、表形式の `--results` の初期化は行います。書き込みを伴わない構文確認には `--check` を使います。", "rarallel --dry-run echo '{#}:{/}' ::: data/a.csv data/b.csv", "対応"],
+    ["-E", "input", "STRING", "指定した行で引数の読み込みを終了", "引数入力で行全体が指定値と一致したら、その行と以降の行をジョブに渡しません。`-E` は値が必須です。空文字と `0` は終了マーカーを無効にします。", "printf 'one\\nSTOP\\ntwo\\n' | rarallel -E STOP echo", "対応"],
+    ["--embed", "config", "", "実行ファイルを内蔵したシェル関数を出力", "POSIX 環境で自己展開する `parallel` 関数を標準出力に書き出します。保存したファイルを `. ./parallel.sh` で読み込んで使えます。展開先には同じ OS・CPU、`base64` と実行可能な一時領域が必要です。", "rarallel --embed > parallel.sh", "OS 制約"],
+    ["--env", "config", "NAME[,NAME…]", "ローカル実行で継承する環境変数の名前を指定", "ジョブには OS の通常の環境継承が適用され、指定していない環境変数も引き継がれます。`--env _` は `--record-env` の記録ファイルがあるかを確認します。別のシェル向けに関数を再構築する機能はありません。", "MODE=test rarallel --env MODE 'echo \"$MODE\" {}' ::: a b", "制限付き対応"],
+    ["--eof -e", "input", "[STRING]", "特定のレコードを引数入力の終端とする", "指定値に一致するレコードに達すると、そのレコードを含めずに読み込みを終えます。値を省略するか、空文字または `0` を指定すると判定を無効にします。次の語が値として解釈されるのを防ぐには `--eof=` と書けます。", "printf 'item\\nEND\\nignored\\n' | rarallel --eof END echo", "対応"],
+    ["--eta", "output", "", "実行中の進捗と予想残り時間を表示", "標準エラーに残り件数と完了実績に基づく平均時間、完了までの推定秒数を表示します。総数が不明な場合は入力を先に集計するため、有限の入力で使います。通常の `--pipe` とは併用できません。", "rarallel -j2 --eta sleep ::: 1 2 1 2", "意図的差異"],
+    ["--extensionreplace --er", "replace", "STRING", "拡張子を除いたパスの置換記号を変更", "`{.}` の代わりに使う文字列を指定します。親ディレクトリは残し、最後の拡張子だけを外すため、出力パスの拡張子を付け替える際に使えます。", "rarallel --er STEM echo 'STEM.png' ::: images/a.jpg", "対応"],
+    ["--fast", "run", "", "短いコマンドをまとめてシェルの起動回数を削減", "POSIX 系シェルで同じバッチのコマンドがシェルの状態を共有します。タグや TSV ログを使うとジョブごとの起動に切り替わり、`--exec`、`--timeout`、`--pool`、`--results` などとは併用できません。失敗数を終了値に反映するには `--halt never` を併用します。", "rarallel --fast --halt never echo ::: one two three", "制限付き対応"],
+    ["--fg", "terminal", "", "セマフォのジョブを前景で実行して終了を待つ", "セマフォの空き枠を確保してコマンドを実行し、終了値を呼び出し側へ返します。Windows と対話確認付きのセマフォでは必須です。`--tmux` と併用すると専用セッションに接続します。", "rarallel --semaphore --id report --fg echo ready", "対応"],
+    ["--fifo", "pipe", "", "名前付きパイプを通してブロックを渡す", "Unix で入力をブロックに分け、ジョブごとに名前付きパイプを作ってパスを `{}` に渡します。コマンド側でそのパスを開いて順に読み取ります。`--cat`、`--round-robin` とは併用できません。", "printf 'a\\nb\\nc\\n' | rarallel --fifo --block 4 'wc -l \u003c {}'", "対応"],
+    ["--filter", "input", "EXPR", "条件式に合うジョブだけを選んで実行", "数値の大小、文字列の比較、剰余や正規表現の照合を使えます。複数指定するとすべての条件を満たすジョブを選びます。`001` など先頭のゼロを保つ文字列比較では式内の値を引用します。", "rarallel --filter '{} % 2 == 0' echo ::: 1 2 3 4", "制限付き対応"],
+    ["--group", "output", "", "標準出力と標準エラーをジョブ単位でまとめる", "既定ではジョブごとに出力を保持し、完了順に標準出力、標準エラーの順で送り出します。入力順に並べるには `-k` を併用します。`--ungroup`、`--line-buffer` とは同時指定できません。", "rarallel --group 'echo start-{}; echo end-{}' ::: a b", "対応"],
+    ["--group-by --groupby", "pipe", "COLUMN", "同じ列値が続く行を同じブロックにまとめる", "1 始まりの列番号か列名を指定し、隣接する同じキーの行をまとめます。区切りは通常タブ、CSV ではカンマです。列名指定のヘッダーは `--pipe` では各ブロック、`--pipe-part` では各ファイルの先頭だけに付き、`--header :` で繰り返せます。", "printf 'A,1\\nA,2\\nB,3\\n' | rarallel --pipe --group-by 1 -C, -N1 wc -l", "制限付き対応"],
+    ["--halt --halt-on-error --haltonerror", "run", "WHEN,CONDITION", "成功・失敗・完了の件数に応じて実行を停止", "`soon` は新規起動を止めて実行中の終了を待ち、`now` は実行中のジョブも停止します。条件は `fail`、`success`、`done` のいずれかで、件数や `fail=10%` のような割合を指定します。`never` で停止条件を解除します。", "rarallel -j2 --halt soon,fail=1 'test {} -gt 0' ::: 1 0 2 3", "対応"],
+    ["--help -h", "config", "", "主要なオプションとコマンド例を表示", "実行形式や置換記号、入力・出力・再試行などの主要な指定を標準出力に表示して終了します。インストールした実行ファイルの使い方を端末上で確認できます。", "rarallel --help", "対応"],
+    ["-I", "replace", "STRING", "入力値を埋め込む目印を別の文字列に変更", "通常の `{}` の代わりに、指定した文字列を入力値に置き換えます。コマンドの一部にも使えるので、他の単語と重ならない目印を選びます。", "rarallel -I ITEM echo 'file-ITEM.txt' ::: a b", "対応"],
+    ["--interactive -p", "terminal", "", "実行前にコマンドごとに確認を求める", "展開後のコマンドを表示し、制御端末から返答を読みます。空白を除いた先頭が `y` または `Y` なら実行し、ほかの返答や入力終了では見送ります。端末が必要で、セマフォと併用する場合は `--fg` を指定します。", "rarallel -p echo '{}' ::: alpha beta", "意図的差異"],
+    ["--joblog-jsonl", "log", "FILE", "試行ごとの記録を JSON Lines に保存", "終了状態、連番、試行番号、割り当て、入力照合用の情報などを 1 試行につき 1 行で記録します。`-` なら標準出力に送ります。再開指定なしでは既存のログを初期化するため、履歴を使うときは `--resume-verified` などを併用します。", "rarallel --joblog-jsonl events.jsonl echo '{}' ::: A B C", "独自"],
+    ["--joblog-sqlite", "log", "FILE", "再試行を含む履歴を SQLite に保存", "データベースの `rarallel_jobs` テーブルに試行ごとの結果を保存します。`--resume-verified` の照合に利用できます。標準出力 `-` は指定できません。TSV や JSONL と併用する場合は別々のパスを指定してください。", "rarallel --joblog-sqlite jobs.db echo '{}' ::: A B C", "独自"],
+    ["-L", "input", "N", "最大 N 行を一つのジョブにまとめる", "正の整数で行数を指定します。通常の引数入力では空白やタブで終わる行を次の行とつなぎ、置換を含む語を各入力に対して繰り返します。`--pipe --csv` で `-L` だけを使うと引用内の改行も数えます。", "printf 'a\\nb\\nc\\n' | rarallel -k -L 2 echo 'id-{}'", "対応"],
+    ["--latest-line --latestline --ll", "output", "", "各ジョブの最新の出力行だけを表示する", "端末ではジョブごとに表示行を更新し、進捗を改行や復帰文字で出す処理を追跡できます。リダイレクト時には各ジョブの最終表示を 1 回だけ出力します。標準出力と標準エラーの読取順により、最後に残る行は変わることがあります。", "rarallel --latest-line 'echo start-{}; sleep 1; echo done-{}' ::: a b", "意図的差異"],
+    ["--limit", "resources", "COMMAND", "外部の判定コマンドでジョブの起動を制御する", "判定の終了値が 0 なら起動し、1 なら保留し、2 なら直近のジョブの停止を要求します。引数は空白を含めて 1 つの文字列として渡します。組み込みの `mem` と `load` は macOS・Linux 向けで、`io` は Linux のディスク統計または対応する iostat を使います。", "rarallel --limit 'test ! -e pause.flag' echo '{}' ::: a b c", "OS 制約"],
+    ["--line-buffer --line-buffered --linebuffer --linebuffered --lb", "output", "", "ジョブの完了を待たずに行単位で出力する", "各ジョブの標準出力と標準エラーを行ごとに読み、別のジョブの出力も行の境界で挟めます。`-k` を付けると先行ジョブを優先します。`--group` や `--ungroup` とは併用できません。", "rarallel --line-buffer 'echo start-{}; sleep 1; echo done-{}' ::: a b", "対応"],
+    ["--link --xapply", "input", "", "複数の入力元を先頭から順に対応付ける", "既定では入力元のすべての組み合わせを作ります。`--link` を付けると長い入力元の末尾まで、短い入力元の値を先頭から繰り返して組にします。空の入力元と空でない入力元が混在すると終了値 255 になります。", "rarallel -k --link echo '{1}-{2}' ::: a b ::: 1 2 3", "意図的差異"],
+    ["--linkinputsource --xapplyinputsource", "input", "0|1", "指定した入力元だけを直前の入力元と対応付ける", "入力元の順に繰り返し指定し、0 で独立した入力元、1 で直前の入力元と同じ位置の要素を組にします。例では 2 番目を 1 番目に連結し、短い方に合わせて `a-1` と `b-2` を作ります。`:::+` でも同じ連結を指定できます。", "rarallel -k --linkinputsource 0 --linkinputsource 1 echo '{1}-{2}' ::: a b ::: 1 2 3", "対応"],
+    ["--load", "resources", "LIMIT", "システム負荷が高い間は新規起動を保留する", "macOS・Linux で、観測した負荷が指定値以上の間は新しいジョブを待機させます。数値のほか、CPU 数に対する `80%` や `+1` などの相対値、上限を書いたファイルも指定できます。ファイルの値は実行中も読み直します。", "rarallel --load 100% -j4 echo '{}' ::: a b c d", "対応"],
+    ["-m", "input", "", "複数の引数をまとめて並列数に合わせて配分する", "コマンド長の上限まで複数の入力をまとめ、最後に残った入力を実行スロットに分けます。例では 5 件を 3 件と 2 件の 2 ジョブに分割します。各入力に同じ接頭辞を付けたいときは `-X` が使えます。", "rarallel -j2 -k -m echo ::: a b c d e", "対応"],
+    ["--match", "replace", "REGEX", "正規表現の捕捉部分をコマンドで参照する", "入力引数に正規表現を適用し、`{1.2}` で第 1 引数の第 2 捕捉を参照できます。複数の引数に適用する場合は順に指定し、`+1` などで先のパターンを再利用できます。不一致は警告と空の捕捉値になり、後戻りを使う式には 100 万回の上限があります。", "rarallel --match '^([^-]+)-([0-9]+)$' echo '{1.2}:{1.1}' ::: cat-7 dog-3", "制限付き対応"],
+    ["--max-args --maxargs -n", "input", "N", "1 ジョブにまとめる入力レコード数を制限する", "通常の引数入力では既定の 1 件から最大 N 件に変更し、端数も実行します。`-n2` で `item-{}` に a と b を渡すと `item-a b` になります。各値に接頭辞を繰り返す場合は `-N2` を使います。", "rarallel -k -n2 echo 'item-{}' ::: a b c", "対応"],
+    ["--max-chars --maxchars -s", "input", "SIZE", "展開後のコマンド長に上限を設ける", "引数をまとめるときに上限に達する前に分割し、単独でも収まらない入力はエラーにします。Unix ではバイト、Windows では起動方法を考慮した UTF-16 単位で見積もります。`0` で自動設定に戻り、OS 側の上限を超える指定は切り詰められます。", "rarallel -m -s 32K wc -l ::: *.txt", "制限付き対応"],
+    ["--max-line-length-allowed --maxlinelengthallowed", "config", "", "OS が許容するコマンド長の目安を表示する", "Unix では外部の echo を使って単一引数の長さを実測し、数値を出力して終了します。Windows は cmd.exe で 8191、それ以外で 32767 UTF-16 単位が目安です。実際に引数へ割り当てられる長さは `--show-limits` で確認できます。", "rarallel --max-line-length-allowed", "OS 制約"],
+    ["--max-lines --maxlines -l", "input", "[N]", "複数の入力行をまとめてジョブに渡す", "省略時の N は 1 です。通常の引数入力では末尾に空白のある行を次の行につなぎ、`item-{}` のような語を各入力に対して展開します。`--pipe --csv` で `-n` や `-N` を使わない場合は引用内の改行も物理行に数えます。", "printf 'a\\nb\\nc\\n' | rarallel -k --max-lines 2 echo 'item-{}'", "対応"],
+    ["--max-replace-args --maxreplaceargs -N", "input", "N", "入力をまとめて置換を含む語を各入力に展開する", "1 ジョブに最大 N 件の入力をまとめ、`{}` の前後の文字列も入力ごとに繰り返します。例では `item-a item-b` と `item-c` の 2 ジョブになります。`{1}` や `{2}` で位置を指定することもできます。", "rarallel -k -N2 echo 'item-{}' ::: a b c", "対応"],
+    ["--memfree", "resources", "SIZE", "空きメモリが足りない間は起動を保留する", "macOS・Linux で利用可能なメモリが指定量を下回ると、新規の起動を待機させます。指定量の半分を下回ると新しいジョブの停止を要求し、入力を再送できる場合は再投入します。同じ処理が再実行されても問題のないジョブに使ってください。", "rarallel --memfree 1GiB -j4 wc -l ::: *.txt", "OS 制約"],
+    ["--memory-limit", "output", "SIZE", "複数ジョブで共有する出力バッファの上限", "既定は 64 MiB です。グループ出力や `-k` で出力待ちのストリームに使う共通の予算で、空きが足りないときは一時ファイルへ退避します。rarallel 全体や子プロセスのメモリ使用量を制限する機能ではありません。", "rarallel -j4 --memory-limit 32MiB --buffer-limit 2MiB echo ::: alpha beta", "独自"],
+    ["--memsuspend", "resources", "SIZE", "メモリ不足時に新しいジョブを一時停止する", "macOS・Linux で空きメモリと指定量を比較し、並行して動かすプロセス数を調整します。後から起動したジョブをシグナルで一時停止し、メモリに余裕ができると続きから再開します。", "rarallel --memsuspend 1GiB -j4 wc -l ::: *.txt", "OS 制約"],
+    ["--milestone --ms", "run", "MARKER", "入力の指定位置で先行ジョブの完了を待つ", "引数入力でマーカーに達すると、その前のジョブと再試行が完了するまで後続を起動しません。マーカー自体はジョブに数えず、まとめた入力の端数も実行します。`--shuf` を使うとマーカーの位置も変わります。", "rarallel -j2 --milestone STOP echo '{}' ::: a b STOP c d", "意図的差異"],
+    ["--min-version --minversion", "config", "YYYYMMDD", "互換対象の GNU Parallel の版を判定する", "互換対象の版 `20261222` を表示し、要求した版がこれ以下なら 0、新しければ 255 で終了します。rarallel 自体のバージョンは `--version` で確認できます。", "rarallel --min-version 20261222", "対応"],
+    ["--nice", "resources", "N", "子プロセスの CPU 優先度を調整する", "Unix で実行直前に子プロセスの nice 値を指定した整数に設定します。大きな値にするとほかの処理に CPU を譲りやすくなり、優先度を上げる設定には権限が必要な場合があります。Windows では指定できません。", "rarallel --nice 10 wc -l ::: *.txt", "対応"],
+    ["--no-keep-order --nokeeporder --nok --no-k", "output", "", "入力順の出力指定を解除して完了順に戻す", "設定ファイルや先に書いた `-k` の効果を取り消します。既定のグループ出力では、先行ジョブが動いていても完了したジョブから結果が表示されます。", "rarallel -k --no-keep-order -j2 'sleep {}; echo {}' ::: 1 0", "対応"],
+    ["--no-run-if-empty --norunifempty -r", "input", "", "空行や空白だけの入力を読み飛ばす", "引数入力では空のレコードや ASCII 空白だけのレコードを除いてジョブを作ります。`--csv` で通常は 1 件として数える空行も除外できます。", "printf 'a\\n\\n  \\nb\\n' | rarallel -r -k echo '{}'", "対応"],
+    ["--noswap", "resources", "", "スワップの読み書きが増えている間は起動を待つ", "macOS・Linux で約 1 秒間のスワップインとスワップアウトを測定し、両方が増えた場合に新しいジョブの起動を保留します。判定は約 10 秒ごとに更新します。", "rarallel --noswap -j4 wc -l ::: *.txt", "対応"],
+    ["--null -0", "input", "", "NUL バイトを入力の区切りにする", "標準入力や引数ファイルを改行の代わりに NUL で分割します。`find -print0` と組み合わせれば、空白や改行を含むファイル名も 1 件の引数として渡せます。", "find . -name '*.rs' -print0 | rarallel -0 wc -l '{}'", "対応"],
+    ["--number-of-cores --numberofcores", "config", "", "利用可能な物理 CPU コア数を表示する", "macOS・Linux で物理コア数を取得し、標準出力に 1 行で表示して終了します。Linux ではプロセスに許可された CPU の範囲と利用可能なスレッド数を考慮します。", "rarallel --number-of-cores", "対応"],
+    ["--number-of-cpus --numberofcpus", "config", "", "物理コア数を CPU 数として表示する", "rarallel では `--number-of-cores` と同じ値を表示します。macOS・Linux で利用でき、CPU パッケージ数が必要な場合は `--number-of-sockets` を使います。", "rarallel --number-of-cpus", "対応"],
+    ["--number-of-sockets --numberofsockets", "config", "", "物理 CPU のソケット数を表示する", "macOS・Linux で CPU パッケージ数を取得し、表示して終了します。ソケット数を既定の並列数の基準として使う場合は `--use-sockets-instead-of-threads` を指定します。", "rarallel --number-of-sockets", "対応"],
+    ["--number-of-threads --numberofthreads", "config", "", "利用可能な CPU スレッド数を表示する", "OS がこのプロセスに割り当てる並列度を表示して終了します。通常の `-j100%` の基準となる値で、Linux では CPU 割り当てや使用量の制限が反映されることがあります。", "rarallel --number-of-threads", "対応"],
+    ["--open-tty -o", "terminal", "", "子プロセスの標準入力を制御端末に接続する", "引数のリストをパイプから読みながら、各ジョブは端末で入力を受け取れます。端末を開けないときは空の入力を渡します。複数のジョブが同時に入力を待たないよう、対話用途では `-j1` が便利です。", "rarallel -j1 -o 'echo {}; read answer; echo \"$answer\"' ::: first second", "OS 制約"],
+    ["--files --output-as-files --outputasfiles", "output", "", "標準出力をファイルに保存してパスを返す", "各ジョブの標準出力を別々のファイルに保存し、標準出力にはパスを 1 行ずつ表示します。保存先は `--tmpdir` で指定でき、ファイルは実行後も残るため、不要になったら削除してください。", "rarallel --files echo '{}' ::: alpha beta", "対応"],
+    ["--files0 --output-as-files0 --outputasfiles0", "output", "", "結果ファイルのパスを NUL 区切りで出力する", "ジョブごとの標準出力を一時ファイルに保存し、各パスの末尾に NUL を付けます。改行を含むパスも `xargs -0` や `rarallel -0` に渡せます。ファイルは終了後も残ります。", "rarallel --files0 echo '{}' ::: a b | rarallel -0 wc -c '{}'", "対応"],
+    ["--pipe-part --pipepart", "pipe", "", "シーク可能なファイルを範囲に分けて読み込む", "`-a` や `::::` で指定したファイルをレコード境界に合わせて分割し、各ジョブの標準入力へ渡します。大きなファイルを直接読み込む場合に使えます。標準入力のストリームには `--pipe` を使い、両者は併用できません。", "rarallel --pipe-part -a data.tsv --block 8MiB wc -l", "対応"],
+    ["--plain", "config", "", "設定ファイルと PARALLEL の指定を無視する", "システムやユーザーの設定ファイル、`--profile` で選んだ設定、環境変数 `PARALLEL` の追加オプションを読み込みません。子プロセスには通常どおり環境変数が引き継がれ、シェルの選択には `PARALLEL_SHELL` や `SHELL` も使われます。", "rarallel --plain -j2 -k echo '{}' ::: a b c", "対応"],
+    ["--plus", "replace", "", "総件数や文字列操作、連番の演算を有効にする", "`{##}` は総ジョブ数、`{seq*2}` は連番の 2 倍、`{slot-1}` は 0 始まりのスロットを表します。総数を使うと入力を事前集計するため、パイプ処理では `--total-jobs` を明示してください。数値演算は整数との 1 回に限り、任意の Perl 式は使えません。", "rarallel -k --plus --tagstring '[{#}/{##}]' echo '{seq*2}' '{}' ::: a b c", "制限付き対応"],
+    ["--process-slot-var --processslotvar", "run", "NAME", "実行スロット番号を指定した環境変数に渡す", "子プロセスの環境変数に現在のスロット番号を 0 始まりで設定します。`-j2` なら 0 または 1 が入ります。変数名に空文字や `=` は使えません。", "rarallel -j2 --process-slot-var LANE 'echo \"$LANE\" {}' ::: a b c", "対応"],
+    ["--profile -J", "config", "NAME|FILE", "名前やパスで実行設定を読み込む", "通常の設定ファイルに代えて、指定名を `PARALLEL_HOME`、XDG の設定ディレクトリ、`~/.parallel` などから探します。`./batch.conf` のようにパスを直接指定することもできます。設定の後に環境変数 `PARALLEL` とコマンドラインの指定が続きます。", "rarallel --profile ./batch.conf echo '{}' ::: a b c", "対応"],
+    ["--progress", "output", "", "実行中の件数と完了数を標準エラーに表示する", "ローカルの CPU スレッド数と最大同時実行数を表示し、実行中のジョブ数や完了数、平均秒数を定期的に更新します。各ジョブの実行内容や直近のエラーも確認する場合は `--tui` が使えます。", "rarallel --progress -j2 sleep '{}' ::: 1 2 1", "意図的差異"],
+    ["--quote -q", "replace", "", "展開後のコマンドの各語をシェル向けに引用する", "コマンドラインで個別に渡した語を、置換後に選択中のシェルの引用規則に合わせて保護します。例の `|` は echo に渡す文字になります。シェルを介さずに各引数を直接渡す場合は `--exec` を使います。", "rarallel -q echo 'file {}' '|' cat ::: 'a b'", "対応"],
+    ["--recend", "pipe", "STRING", "レコードの終端を表す文字列を指定する", "パイプ処理の分割境界を設定します。`--recstart` も指定しないときの既定は改行です。終端文字列は通常ジョブに渡され、`--remove-rec-sep` で取り除けます。", "printf 'a;b;c;' | rarallel --pipe --recend ';' -N1 wc -c", "対応"],
+    ["--record-env --recordenv", "config", "", "現在の環境変数名を一覧にして保存する", "環境変数の名前をソートし、値を含めずに設定ディレクトリの `ignored_vars` を置き換えます。`PARALLEL_HOME` を指定すると保存先を選べます。`--env _` はこのファイルの存在を確認します。", "PARALLEL_HOME=./demo-config rarallel --record-env", "意図的差異"],
+    ["--recstart", "pipe", "STRING", "レコードの開始を表す文字列を指定する", "パイプ処理で次のレコードを開始する目印を指定します。`--recend` を省略すると開始文字列だけを境界として使うため、複数行を 1 レコードとして扱えます。", "printf '>a\\nAA\\n>b\\nGG\\n' | rarallel --pipe --recstart '>' -N1 -k head -n 1", "対応"],
+    ["--regexp --regex", "pipe", "", "パイプ入力のレコード境界を正規表現で指定する", "`--recstart` と `--recend` の文字列を Rust のバイト単位の正規表現として解釈します。先読み・後読みは使えず、境界を探すためのバッファには約 8 MiB の上限があります。", "printf 'alpha\\n\\nbeta\\n\\n' | rarallel --pipe --regexp --recend '\\n{2,}' -N1 -k head -n 1", "制限付き対応"],
+    ["--remove-rec-sep --removerecsep --rrs", "pipe", "", "レコードの境界文字列を取り除いて渡す", "パイプ処理で各レコードの先頭や末尾にある区切りを取り除きます。通常の `--pipe` では処理後に空になったブロックもジョブ番号と引数を消費します。`--round-robin` では空の書き込みを飛ばします。", "printf 'a;b;c;' | rarallel --pipe --recend ';' --remove-rec-sep -N1 wc -c", "対応"],
+    ["--replace -i", "replace", "[STRING]", "入力値を置き換える記号を変更する", "既定の `{}` に代わる文字列を指定し、コマンド内で入力値を埋め込む位置を示します。値を省略すると `{}` を使います。直後の語が値として扱われる場合があるため、記号を明示するには `--replace=@` の形が便利です。", "rarallel --replace=@ echo 'item-@' ::: a b c", "対応"],
+    ["--results --result --res", "log", "PATH", "ジョブの出力を個別ファイルや一覧表に保存する", "ディレクトリ指定では入力ごとに標準出力、標準エラー、連番を保存し、置換記号を含むパスでは出力先をジョブごとに変えられます。`.csv`、`.tsv`、`.json` で終わるパスは一覧表として使います。表は入力が 0 件でも、`--dry-run` でも初期化されるため、構文確認には `--check` を使ってください。", "rarallel --results results.tsv echo '{}' ::: a b c", "意図的差異"],
+    ["--resume", "log", "", "過去のログに記録済みのジョブを飛ばす", "前回と同じ入力順とコマンドで `--joblog` などのログを指定すると、成功・失敗を問わず記録済みの連番をスキップします。ディレクトリ形式の `--results` だけを使う場合は出力ファイルの有無で判定します。失敗したジョブもやり直す場合は `--resume-failed` を使います。", "rarallel --joblog jobs.tsv --resume echo '{}' ::: alpha beta", "対応"],
+    ["--resume-verified", "log", "", "入力とテンプレートを照合して再開", "`--joblog-jsonl` または `--joblog-sqlite` に記録した連番ごとの情報を照合し、成功済みのジョブを飛ばします。変更を検出した時点で停止しますが、先に実行したジョブは取り消しません。末尾の入力削除は検出できず、`--pipe` と `--pipe-part` は対象外です。", "rarallel --joblog-sqlite jobs.db --resume-verified echo '{}' ::: A B C", "独自"],
+    ["--retries", "run", "N", "失敗時の最大試行回数をジョブごとに指定", "初回も数えるため、`3` は最大 2 回の再試行です。既定は `1`、`0` は無制限です。`{2}` などで回数を入力から取得でき、前後の空白を除いて整数にならない値は起動前にエラーになります。", "rarallel --retries 3 test -r '{}' ::: README.md SPEC.md", "制限付き対応"],
+    ["--retry-failed --retryfailed", "log", "", "ログに残った失敗コマンドを再実行", "入力を再度指定せず、ログ内の失敗コマンドをシェルで実行します。信頼できるログだけを使ってください。`--exec` や `--pool` を使うジョブには、元のコマンドと入力に `--resume-failed` を付けます。", "rarallel --joblog jobs.tsv --retry-failed", "対応"],
+    ["--round-robin --roundrobin --round", "pipe", "", "複数のワーカーへブロックを順番に配信", "`--pipe` の入力を固定数のプロセスで処理し、各プロセスは自分の番が来るたびに次のブロックを読みます。起動コストの高いコマンドに便利です。並列数の動的変更、再試行、`--tee`、`--cat`、`--fifo` とは併用できません。", "printf 'a\\nb\\nc\\nd\\n' | rarallel --pipe --round-robin -j2 --block 2 --tagstring '{%}' cat", "対応"],
+    ["--semaphore", "terminal", "", "別々の rarallel 呼び出しで実行枠を共有", "同じマシン、キャッシュ、セマフォ名を使うプロセス間で `-j` 個の実行枠を共有します。既定は 1 枠です。Unix では既定でバックグラウンド実行になり、Windows と対話確認付きのジョブでは `--fg` が必要です。", "rarallel --semaphore --id build -j2 --fg echo ready", "OS 制約"],
+    ["--id --semaphore-name --semaphorename", "terminal", "NAME", "同じ資源を使うコマンドに共通の名前を付与", "同じ名前を指定した呼び出しが実行枠を共有し、別の名前のジョブは独立して動きます。`--id` だけでもセマフォモードになります。別の端末からも同じ枠を利用するには名前を明示してください。", "rarallel --id printer --fg echo report.pdf", "対応"],
+    ["--semaphore-timeout --semaphoretimeout --st", "terminal", "TIME", "セマフォの空きを待つ時間と期限後の動作を指定", "秒数または `1m30s` などの時間を受け付けます。負の値では絶対値の時間が過ぎると実行せずに終了コード 1 を返し、正の値では上限を超えて実行を許します。既定の `0` は無期限に待ちます。", "rarallel --id printer --fg --semaphore-timeout -10 echo report.pdf", "対応"],
+    ["--seqreplace", "replace", "TOKEN", "ジョブ連番を表す置換記号を変更", "`{#}` の代わりに指定した文字列を 1 始まりのジョブ連番に置き換えます。文字列は単語の一部にも一致するので、通常の引数に現れない記号を選んでください。", "rarallel --seqreplace '@N@' echo 'job-@N@' '{}' ::: red blue", "対応"],
+    ["--shard", "pipe", "COLUMN", "同じキーのレコードを同一ワーカーに集約", "`--pipe` で 1 始まりの列番号または列名を指定します。既定の区切りはカンマで、列名を使うと先頭のヘッダーはワーカーに送りません。並列数は固定で、同じキーの割り当て先は実行ごとに変わり得ます。", "printf 'key,n\\nred,1\\nblue,2\\nred,3\\n' | rarallel --pipe --shard key -j2 --tagstring '{%}' cat", "制限付き対応"],
+    ["--shebang --hashbang", "config", "", "スクリプト自身を引数ファイルとして読み込む", "先頭オプションとして指定し、最後の引数にあるスクリプトの 1 行目を飛ばして残りを入力にします。OS がまとめて渡したオプションは引用を考慮して分割し、環境変数やコマンド置換を再展開しません。例では `tasks.txt` の 2 行目以降を順番に表示します。", "rarallel --shebang -k echo '{}' tasks.txt", "意図的差異"],
+    ["--shell", "run", "PATH", "コマンドを解釈するシェルを指定", "指定を省くと `PARALLEL_SHELL`、`SHELL` の順に探し、最後に Unix では `/bin/sh`、Windows では `cmd.exe` を使います。シェルの引用規則に合わせてください。`--exec` で直接起動する場合はシェルを使いません。", "rarallel --shell /bin/sh 'echo {} | wc -c' ::: cat dog", "独自"],
+    ["--shell-completion --shellcompletion", "config", "SHELL", "利用するシェル向けの補完スクリプトを出力", "`bash`、`zsh`、`powershell`、`pwsh` から選んで標準出力に生成し、対応するシェルで読み込みます。`auto` は選択したシェル名で判定し、未対応なら終了コード 255 を返します。Zsh では先に `compinit` を実行してください。", "rarallel --shell-completion zsh", "対応"],
+    ["--shell-quote --shellquote --shell_quote", "output", "", "展開したコマンド全体をシェル向けに引用して表示", "ジョブを実行せず、選択したシェルに 1 引数として渡せる形で各コマンドを入力順に出力します。指定を重ねるとその回数だけ引用します。`--dry-run` を併用すると追加の引用は行いません。", "rarallel --shell-quote echo '{}' ::: 'a b' 'c d'", "対応"],
+    ["--show-limits --showlimits", "config", "", "コマンド長の最大値と利用可能な長さを確認", "OS や環境から求めた上限と、`--max-chars` も考慮した実用上の上限を標準出力に表示した後、通常の処理を続けます。最大値だけを表示して終了するには `--max-line-length-allowed` を使います。", "rarallel --show-limits echo '{}' ::: sample", "OS 制約"],
+    ["--shuf", "input", "", "引数レコードを無作為に並べ替えて実行", "入力をすべて読み込み、レコードを並べ替えてから `-n` などでジョブにまとめます。`--milestone` の目印も移動します。`--shuffle` でも同じ動作になり、通常の `--pipe` とは併用できません。", "rarallel --shuf -k echo '{}' ::: A B C D", "対応"],
+    ["--shuffle", "input", "", "ジョブにまとめる前に入力順をランダム化", "`--shuf` と同じ処理を行う rarallel 独自の綴りです。入力レコードの位置をすべて集めてから順序を入れ替えるため、終端のある入力で使います。`-k` で並べる基準もシャッフル後の順番です。", "rarallel --shuffle -k echo '{}' ::: A B C D E", "独自"],
+    ["--silent", "output", "", "短縮指定 -v によるコマンド表示だけを抑制", "`-v` との指定順や回数にかかわらず、実行前のコマンドを標準出力に表示しません。ジョブの出力、警告、`-t` や `--verbose` の標準エラー出力、`--dry-run` の結果は残ります。", "rarallel -v --silent echo '{}' ::: red blue", "対応"],
+    ["--skip-first-line --skipfirstline", "input", "", "入力の先頭行を読み飛ばして処理", "引数入力では最初の入力元の先頭レコードだけを除き、その後に空行の除外やヘッダーの読み取りを行います。`--pipe` では先頭の改行までを読み飛ばします。先頭に説明行があるデータに使えます。", "printf 'report\\nred\\nblue\\n' | rarallel --skip-first-line -k echo '{}'", "対応"],
+    ["--slotreplace", "replace", "TOKEN", "初回の実行スロットを表す置換記号を変更", "`{%}` に代わる記号を指定し、最初に割り当てられた 1 始まりのスロット番号に置き換えます。再試行時の現在の番号は環境変数 `PARALLEL_JOBSLOT` で取得できます。", "rarallel -j2 --slotreplace '@S@' echo 'slot-@S@' '{}' ::: red blue", "対応"],
+    ["--sshlogin -S", "run", ":", "ローカル実行を明示する互換指定", "受け付ける値はローカルホストを表す `:` だけです。既存のスクリプトで `-S :` を使えますが、リモートホストへの SSH 接続や分散実行はできません。", "rarallel -S : echo '{}' ::: local", "意図的差異"],
+    ["--summary", "output", "", "終了時に成功・失敗の内訳と所要時間を表示", "成功件数、失敗件数、再試行回数、全体の経過秒数を標準エラーへ出します。失敗時は理由別の件数も表示します。標準出力をファイルに保存する場合や、端末のないバッチ実行でも利用できます。この例では 3 件のうち 1 件を意図的に失敗させます。", "rarallel --summary 'exit {}' ::: 0 1 0", "独自"],
+    ["--tag", "output", "", "各出力行の先頭に入力値を付けて識別", "ジョブの入力値とタブを行頭に加え、並列に処理した出力の由来を示します。連番や特定の列だけを表示するには `--tagstring` で書式を指定します。", "rarallel --tag wc -l '{}' ::: README.md SPEC.md", "対応"],
+    ["--tag-string --tagstring", "output", "FORMAT", "出力行のラベルを置換記号で指定", "`{#}` や列名などを展開したラベルとタブを行頭に加えます。直接指定した空文字または `0` は独自ラベルを無効にし、`--tag` があれば標準のラベルを使います。置換結果が `0` の場合はそのまま表示します。", "rarallel --plus --tagstring '[{#}/{##}]' echo '{}' ::: red blue", "対応"],
+    ["--tee", "pipe", "", "同じ入力データを複数のジョブへ配信", "`--pipe` または `--pipe-part` と一緒に指定し、各ジョブに入力全体を渡します。全読者を同時起動できる引数リストでは逐次配信し、枠が不足する場合などは入力を最後まで一時保存します。`--group-by` や `--retries` とは併用できません。", "printf 'a\\nb\\n' | rarallel --pipe --tee -j2 --tag wc '{}' ::: -l -c", "制限付き対応"],
+    ["--template --tmpl", "replace", "SRC=DEST", "テンプレートを展開してジョブごとにファイルを作成", "元ファイルの本文と出力先の名前にある置換記号を展開します。`--dry-run` でもファイルを作成・上書きするので、同時実行するジョブには別々の出力先を用意してください。`--cleanup` を併用すると新規ファイルだけを作り、試行後に削除します。", "rarallel --template 'config.in=config-{#}.txt' --cleanup cat 'config-{#}.txt' ::: red blue", "意図的差異"],
+    ["--term-seq --termseq", "run", "SIGNAL,MS,…", "停止時のシグナルと待機時間を順に指定", "シグナル名または番号と、その後の待機時間をミリ秒単位で交互に並べます。既定は `TERM,200,TERM,100,TERM,50,KILL,25` です。Windows ではジョブオブジェクトを使って終了させるため、Unix と同じシグナル動作は保証されません。", "rarallel --timeout 5 --term-seq TERM,500,KILL,100 sleep '{}' ::: 1 2", "対応"],
+    ["--timeout", "run", "TIME", "ジョブの試行ごとに制限時間を設定", "秒数、`1m30s` などの日・時・分・秒の組み合わせ、または `200%` のように完了時間の推定中央値に対する割合を指定します。割合の基準は実行中も更新されます。`0` は時間制限を解除します。", "rarallel --timeout 30s sleep '{}' ::: 1 2", "制限付き対応"],
+    ["--tmpdir --tempdir", "output", "DIR", "一時ファイルを書き込む保存先を指定", "既定は OS の一時ディレクトリです。出力バッファが上限を超えたときの退避先や、`--workdir ...` の作業場所になるため、書き込み可能で空き容量のあるディレクトリを指定してください。", "rarallel --tmpdir /tmp --buffer-limit 1K cat '{}' ::: README.md SPEC.md", "対応"],
+    ["--tmux", "terminal", "", "専用の tmux セッションでジョブをウィンドウに分割", "Unix で tmux を使い、引数入力のジョブを個別のウィンドウで実行します。`--fg` を付けると専用セッションに接続できます。すべてのジョブが終わるとセッションを閉じます。", "rarallel --tmux --fg -j2 sleep '{}' ::: 3 5", "OS 制約"],
+    ["--tmux-pane --tmuxpane", "terminal", "", "tmux のペインで実行中のジョブを並べて表示", "Unix の専用 tmux セッション内で画面を分割し、複数のジョブを同時に確認できます。引数入力で使い、すべてのジョブの終了後にセッションを閉じます。", "rarallel --tmux-pane --fg -j2 sleep '{}' ::: 3 5", "OS 制約"],
+    ["--total-jobs --totaljobs --total", "output", "N", "進捗計算や置換に使うジョブ総数を明示", "進捗率や `--plus` の `{##}` に使う総数を与え、事前集計を省きます。処理する件数を制限する指定ではありません。入力を先に数えられないパイプ処理でも、総数が分かっている場合に使えます。", "printf 'a\\nb\\n' | rarallel -k --plus --total-jobs 2 echo '{#}/{##}' '{}'", "対応"],
+    ["--trim", "input", "MODE", "入力や列の前後から ASCII 空白を除去", "`l` で左端、`r` で右端、`lr` または `rl` で両端を除去し、`n` で保持します。`--colsep` を指定した場合や通常のタブ区切りヘッダーでは既定で両端を除去し、それ以外では保持します。", "rarallel --trim lr echo 'x{}y' ::: ' a b '", "対応"],
+    ["--tty", "terminal", "", "ジョブの標準入力を制御端末に接続", "既定を 1 並列かつ非グループ出力に変更し、端末で対話できるようにします。必要なら `-j` や `--group` を明示できます。引数は `:::` やファイルで渡し、端末入力と分けてください。", "rarallel --tty 'read name && echo {} \"$name\"' ::: Hello", "OS 制約"],
+    ["--ungroup -u", "output", "", "ジョブの出力を完了前から逐次表示", "読み取ったデータをジョブごとにまとめずに出力するため、複数ジョブの文字が行の途中で混ざる場合があります。行単位で表示したい場合は `--line-buffer` を代わりに指定してください。", "rarallel -u 'echo start-{}; sleep 1; echo end-{}' ::: a b", "対応"],
+    ["--unsafe", "config", "", "環境変数のパスに含まれる文字種の警告を抑制", "`TMPDIR`、`PARALLEL_HOME`、`PWD` などに通常と異なる文字が含まれる場合の警告を省きます。変数の値の変更や、入力・出力ファイルの衝突検査の解除は行いません。", "rarallel --unsafe echo '{}' ::: local", "意図的差異"],
+    ["--use-compress-program --compress-program --usecompressprogram --compressprogram", "output", "COMMAND", "出力バッファを圧縮する外部コマンドを指定", "指定すると圧縮が有効になり、システムのシェルでコマンドを実行します。展開には既定で同じコマンドに `-dc` を付けるため、異なる方法が必要なら `--use-decompress-program` を併用します。圧縮の失敗はジョブの失敗になります。", "rarallel --use-compress-program gzip cat '{}' ::: README.md SPEC.md", "意図的差異"],
+    ["--use-cores-instead-of-threads --usecoresinsteadofthreads", "resources", "", "物理コア数を並列数の計算基準に使用", "macOS と Linux で、OS から取得したコア数を既定の並列数や `-j` の割合指定の基準にします。コア数の確認には `--number-of-cores` を使います。", "rarallel --use-cores-instead-of-threads -j50% echo '{}' ::: a b c", "対応"],
+    ["--use-cpus-instead-of-cores --usecpusinsteadofcores", "resources", "", "CPU 数の指定をコア数と同じ基準で扱う", "macOS と Linux では `--number-of-cpus` と `--number-of-cores` が同じ値を返すため、`--use-cores-instead-of-threads` と同じ基準で既定の並列数と割合を計算します。ソケット数を使うには `--use-sockets-instead-of-threads` を指定します。", "rarallel --use-cpus-instead-of-cores -j100% echo '{}' ::: a b c", "対応"],
+    ["--use-decompress-program --decompress-program --usedecompressprogram --decompressprogram", "output", "COMMAND", "圧縮した出力を展開する外部コマンドを指定", "`--compress` または `--use-compress-program` で圧縮を有効にし、その形式を読み取れるコマンドを指定します。展開コマンドはシステムのシェルで実行され、展開に失敗するとジョブも失敗します。", "rarallel --use-compress-program gzip --use-decompress-program 'gzip -dc' cat '{}' ::: README.md", "意図的差異"],
+    ["--use-sockets-instead-of-threads --usesocketsinsteadofthreads", "resources", "", "CPU ソケット数を並列数の計算基準に使用", "macOS と Linux で既定の並列数や `-j100%` の基準をソケット数に変更します。コア数に基づく指定と併用した場合はこちらが優先されます。取得できる数は `--number-of-sockets` で確認できます。", "rarallel --use-sockets-instead-of-threads -j100% echo '{}' ::: a b c", "対応"],
+    ["-v", "output", "", "実行前のコマンドを標準出力に表示", "各ジョブの置換を展開したコマンドを、実際に起動する直前に標準出力へ書きます。`--silent` を併用するとこの表示を抑えられます。コマンドを実行せずに確認する場合は `--dry-run` を使います。", "rarallel -v echo '{}' ::: red blue", "対応"],
+    ["--verbose -t", "output", "", "実行前のコマンドを標準エラーに表示", "各ジョブの起動直前に展開済みのコマンドを標準エラーへ書き、標準出力を処理結果のために残します。`--silent` を付けてもこの表示は維持されます。", "rarallel -t echo '{}' ::: red blue", "対応"],
+    ["--version -V", "config", "", "rarallel の版と GNU 互換基準を表示", "rarallel 自身のバージョン、互換対象とする GNU Parallel の版、実験版であることを表示して終了します。スクリプトから互換対象の版を判定するには `--min-version` を使えます。", "rarallel --version", "意図的差異"],
+    ["--wait", "terminal", "", "同じセマフォの実行枠が空くまで待機", "指定した名前と上限で 1 枠を取得できるまで待ち、コマンドを起動せずに枠を返します。`-j2` などで上限が複数なら、全ジョブの終了前でも空き枠があれば戻ります。", "rarallel --id printer --wait", "対応"],
+    ["--workdir --work-dir --wd", "run", "DIR", "ジョブごとに子プロセスの作業場所を変更", "置換を展開したディレクトリと親を自動作成し、子プロセスだけが移動します。`--dry-run` でも作成するため、構文だけを調べるときは `--check` を使います。直接指定した `...` は試行ごとの一時ディレクトリになり、終了後に削除されます。", "rarallel --workdir 'target/job-{#}' 'pwd; echo {}' ::: red blue", "制限付き対応"],
+    ["-X", "input", "", "置換を含む語を繰り返して複数の入力を一括処理", "複数の入力を一度の起動にまとめ、`item-{}` のような語を入力ごとに展開します。コマンド長の上限を考慮し、最後のまとまりは実行スロット数に応じて分割します。", "rarallel -j2 -k -X echo 'item-{}' ::: a b c d", "対応"],
+    ["--xargs", "input", "", "コマンド長の上限まで入力をまとめて実行", "複数の入力を 1 回のコマンドに詰め込み、引数数やコマンド長の上限で分割します。`-n` で入力数、`-s` で長さを制限できます。最後のまとまりを並列枠に合わせて分割する `-m` と使い分けられます。", "rarallel --xargs -n3 echo '{}' ::: a b c d e", "対応"]
+  ]
+  </script>
   <script>
     'use strict';
     const $ = selector => document.querySelector(selector);
@@ -627,6 +1274,177 @@ cargo build --locked --release</pre>
     window.addEventListener('scroll', markSection, {passive:true});
     markSection();
 
+    // One local 12-image run. Start and end are in milliseconds relative to
+    // job 1. The duration printed by the worker excludes process startup.
+    const trace = [
+      // slot, pid, start, end, worker seconds, real, imaginary
+      [1,3345,    0, 1831, 1.80,-0.4236725355, 0.6552482344],
+      [2,3358,    0,13144,13.11, 0.2688423349,-0.4380305782],
+      [3,3360,    0,14037,14.00, 0.3518634851, 0.1584276075],
+      [4,3359,    0, 2071, 2.04,-0.8056513721,-0.1940883180],
+      [1,3367, 1832,17131,15.26, 0.3073484243,-0.0489482889],
+      [4,3373, 2071,14983,12.88, 0.0747345964, 0.5790675424],
+      [2,3423,13144,22001, 8.82,-0.0811820518,-0.7177691564],
+      [3,3427,14037,30277,16.20, 0.2746990937, 0.0161779580],
+      [4,3431,14983,27701,12.68,-0.6070001640, 0.3456666145],
+      [1,3444,17131,18989, 1.82, 0.4157076240,-0.2652107838],
+      [1,3454,18990,32247,13.22, 0.3327820158, 0.3264099994],
+      [2,3462,22002,34304,12.27,-0.5298518543,-0.4405814893]
+    ].map(([slot,pid,start,end,seconds,re,im],i) => ({id:i+1,slot,pid,start,end,seconds,re,im}));
+    // Use the same escape-time calculation and palette as scripts/demo-worker.py
+    // at thumbnail resolution, so the local HTML needs no external images.
+    function thumbnail(canvas,{re,im}) {
+      const stops = [[12,16,40],[44,56,152],[34,201,218],[255,235,168],[253,80,27],[12,16,40]];
+      const palette = [[5,8,20,255]];
+      for (let k=1;k<stops.length;k++) {
+        const a = stops[k-1], b = stops[k];
+        for (let i=0;i<51;i++) palette.push([...a.map((v,j)=>Math.round(v+(b[j]-v)*i/51)),255]);
+      }
+      const n = canvas.width = canvas.height = 144;
+      const ctx = canvas.getContext('2d');
+      const image = ctx.createImageData(n,n);
+      for (let y=0;y<n;y++) for (let x=0;x<n;x++) {
+        let u=(x+.5-n/2)*3.4/n, v=(n/2-y-.5)*3.4/n, color=0;
+        for (let step=1;step<=400;step++) {
+          const t=u*u-v*v+re;
+          v=2*u*v+im;
+          u=t;
+          if (u*u+v*v<=4) continue;
+          for (let j=0;j<2;j++) {
+            const t=u*u-v*v+re;
+            v=2*u*v+im;
+            u=t;
+          }
+          const smooth=step+3-Math.log2(Math.log(Math.hypot(u,v)));
+          color=1+(Math.trunc(105*Math.log2(smooth)-50)+255)%255;
+          break;
+        }
+        image.data.set(palette[color],4*(y*n+x));
+      }
+      ctx.putImageData(image,0,0);
+    }
+    const demoPanel = $('#demo-panel');
+    const seek = $('#seek');
+    const duration = Math.max(...trace.map(job=>job.end));
+    const doneOrder = [...trace].sort((a,b)=>a.end-b.end);
+    const pad = n=>String(n).padStart(2,'0');
+    const stamp = ms=>pad(Math.floor(ms/60000))+':'+pad(Math.floor(ms/1000)%60);
+    const imageName = id=>'julia-'+String(id).padStart(3,'0')+'.png';
+    const tiles = trace.map(job=>{
+      const node=document.createElement('div');
+      node.className='frame';
+      node.innerHTML='<span>'+pad(job.id)+'</span><i></i><canvas aria-hidden="true"></canvas>';
+      node.setAttribute('role','img');
+      $('#frames').append(node);
+      return node;
+    });
+    let position=reduced.matches ? 18000 : 0, playing=!reduced.matches;
+    let timer, replayTimer, previousFrame='', demoInView=false;
+    function paintDemo() {
+      const active = trace.filter(j=>j.start<=position && position<j.end);
+      const done = doneOrder.filter(j=>j.end<=position);
+      const finished = done.length === trace.length;
+      const pct = 100*done.length/trace.length;
+      seek.value=position/1000;
+      seek.style.setProperty('--progress',100*position/duration+'%');
+      seek.setAttribute('aria-valuetext',stamp(position)+' / '+stamp(duration));
+      $('#screen-time').textContent=stamp(position)+' / '+stamp(duration);
+      trace.forEach((job,i)=>{
+        const tile=tiles[i];
+        const state=position>=job.end ? 'done' : position>=job.start ? 'active' : 'waiting';
+        if (state==='active') tile.querySelector('i').style.width=100*(position-job.start)/(job.end-job.start)+'%';
+        if (tile.dataset.state===state) return;
+        tile.dataset.state=state;
+        tile.querySelector('i').hidden=state!=='active';
+        tile.title='target/demo/'+imageName(job.id)+' · '+({done:'生成済み',active:'生成中',waiting:'待機中'})[state];
+        tile.setAttribute('aria-label',tile.title);
+        const canvas=tile.querySelector('canvas');
+        if (state==='done' && !canvas.dataset.ready) {
+          thumbnail(canvas,job);
+          canvas.dataset.ready='1';
+        }
+      });
+      const key=[stamp(position),done.length,...active.map(j=>j.id+'-'+Math.floor((position-j.start)/1000))].join('/');
+      if (previousFrame===key) return;
+      previousFrame=key;
+      $('#image-count').textContent=done.length+' / '+trace.length;
+      $('#running').textContent=active.length+'/4 running';
+      $('#success').textContent=done.length+' ok';
+      $('#elapsed').textContent='00:'+stamp(position);
+      $('#percent').textContent=done.length+'/12  '+Math.round(pct)+'%';
+      $('#meter').style.width=pct+'%';
+      $('#active-jobs').replaceChildren(...active.map(job=>{
+        const row=document.createElement('div');
+        row.className='job-grid';
+        const args=['scripts/demo-worker.py',job.id,job.re.toFixed(10),job.im.toFixed(10),1600,400].join(' ');
+        for (const value of [job.id,job.slot,Math.floor((position-job.start)/1000)+'s','python3',args]) {
+          const span=document.createElement('span');
+          span.textContent=value;
+          if (value===args) span.title=args;
+          row.append(span);
+        }
+        return row;
+      }));
+      const logs=$('#history');
+      const updateLogs=logs.childElementCount!==done.length;
+      if (updateLogs) {
+        logs.replaceChildren(...done.map(job=>{
+          const log=document.createElement('div');
+          const tag=element('span','tag',('['+job.id+'/12]').padEnd(8));
+          const pid=element('span','pid','  pid='+job.pid);
+          const folder=element('span','folder','target/demo/');
+          log.append(tag,'slot='+job.slot,pid,'  '+job.seconds.toFixed(2).padStart(6)+'s  ',folder,imageName(job.id));
+          log.title=log.textContent;
+          return log;
+        }));
+      }
+      $('#live').hidden=finished;
+      $('#finished').hidden=!finished;
+      $('#finished').textContent='rarallel: 12 succeeded, 0 failed, 0 retries in '+(duration/1000).toFixed(2)+'s';
+      if (updateLogs) logs.scrollTop=logs.scrollHeight;
+    }
+    function syncPlayer() {
+      clearInterval(timer);
+      clearTimeout(replayTimer);
+      const label=playing ? '一時停止' : position===duration ? 'もう一度' : '再生';
+      $('#toggle-demo').setAttribute('aria-label',label);
+      $('#toggle-demo span').textContent=label;
+      $('#toggle-demo use').setAttribute('href',playing ? '#pause' : '#play');
+      paintDemo();
+      if (!playing || demoPanel.hidden || !demoInView || document.hidden || $('#start').open) return;
+      // Keep the final summary visible for three real seconds, regardless of speed.
+      if (position===duration) {
+        replayTimer=setTimeout(()=>{position=0; syncPlayer()},3000);
+        return;
+      }
+      let lastTick=performance.now();
+      timer=setInterval(()=>{
+        const now=performance.now();
+        position=Math.min(duration,position+(now-lastTick)*Number($('#speed').value));
+        lastTick=now;
+        if (position===duration) syncPlayer();
+        else paintDemo();
+      },80);
+    }
+    $('#toggle-demo').onclick=()=>{
+      if (!playing && position===duration) position=0;
+      playing=!playing;
+      syncPlayer();
+    };
+    $('#restart-demo').onclick=()=>{position=0; playing=true; syncPlayer()};
+    seek.oninput=()=>{
+      playing=false;
+      position=Number(seek.value)===Number(seek.max) ? duration : Number(seek.value)*1000;
+      syncPlayer();
+    };
+    reduced.addEventListener('change',()=>{if (reduced.matches) {playing=false; syncPlayer()}});
+    document.addEventListener('visibilitychange',syncPlayer);
+    new IntersectionObserver(([entry])=>{
+      demoInView=entry.intersectionRatio>=0.2;
+      syncPlayer();
+    },{threshold:0.2}).observe($('.run-grid'));
+    new MutationObserver(syncPlayer).observe($('#start'),{attributes:true,attributeFilter:['open']});
+
     // The command, sample output and simulated schedule always refer to the same example.
     const examples = {
       basic: {
@@ -654,12 +1472,11 @@ cargo build --locked --release</pre>
     const jobs = $('#jobs');
     const tracks = $('.tracks');
     let activeTab = tabs[0];
-    function renderCommand(text) {
-      const command = $('#command');
+    function renderCommand(text,command = $('#command')) {
       command.replaceChildren();
-      for (const token of text.split(/('[^']*'|--?[a-z][\w-]*|:::|\|)/g)) {
+      for (const token of text.split(/('[^']*'|\B--?[a-z][\w-]*|::::?\+?|\|)/g)) {
         const span = document.createElement('span');
-        span.className = token.startsWith("'") ? 'lit' : token.startsWith('-') ? 'opt' : [':::','|'].includes(token) ? 'op' : '';
+        span.className = token.startsWith("'") ? 'lit' : token.startsWith('-') ? 'opt' : token.startsWith(':::') || token==='|' ? 'op' : '';
         span.textContent = token;
         command.append(span);
       }
@@ -700,6 +1517,14 @@ cargo build --locked --release</pre>
         entry.tabIndex = entry === tab ? 0 : -1;
         entry.setAttribute('aria-selected', String(entry === tab));
       }
+      const demo = tab.id==='demo';
+      demoPanel.hidden = !demo;
+      $('#example').hidden = demo;
+      const copy=$('.controls .copy');
+      copy.dataset.copy = demo ? 'demo-command' : 'command';
+      resetCopy(copy);
+      syncPlayer();
+      if (demo) return;
       const item = examples[tab.id];
       const gpu = tab.id === 'gpu';
       jobs.hidden = gpu;
@@ -710,7 +1535,6 @@ cargo build --locked --release</pre>
       $('#output').textContent = item.output;
       $('#diagram-label').textContent = gpu ? '割り当てイメージ' : tab.id === 'resume' ? '初回の実行イメージ' : '実行イメージ';
       diagram(n,gpu);
-      resetCopy($('.controls .copy'));
       if (animate && !reduced.matches) play();
     }
     tabs.forEach((tab,i) => {
@@ -726,6 +1550,7 @@ cargo build --locked --release</pre>
     });
     jobs.onchange = () => renderExample(activeTab);
     $('.play').onclick = play;
+    $('#back-to-demo').onclick = () => renderExample($('#demo'));
 
     function switches(selector, update) {
       const buttons = all(selector);
@@ -734,6 +1559,25 @@ cargo build --locked --release</pre>
         update(button.dataset);
       });
     }
+    let syntaxShell='sh';
+    const pairExamples = {
+      product: ["rarallel -k echo '{1}-{2}' ::: A B ::: 1 2 3", ['A-1','A-2','A-3','B-1','B-2','B-3'],
+        '::: を繰り返すと、A と B のそれぞれに 1、2、3 を組み合わせます。2 × 3 で 6 件です。'],
+      zip: ["rarallel -k echo '{1}-{2}' ::: A B :::+ 1 2 3", ['A-1','B-2'],
+        ':::+ は直前の入力元と同じ位置の値を組にします。短い方に合わせて終了するので、3 は使いません。'],
+      cycle: ["rarallel -k --link echo '{1}-{2}' ::: A B ::: 1 2 3", ['A-1','B-2','A-3'],
+        '--link は短い方の入力を先頭から繰り返します。3 番目には A がもう一度使われます。']
+    };
+    function showPairs({pair}) {
+      const [command,values,note] = pairExamples[pair];
+      const line=syntaxShell==='pwsh' ? command.replace(' echo ', ' --shell pwsh -q Write-Output ') : command;
+      renderCommand(line,$('#pair-command'));
+      resetCopy($('[data-copy="pair-command"]'));
+      $('#pair-count').textContent = values.length+' ジョブ';
+      $('#pair-values').replaceChildren(...values.map(value=>element('li','',value)));
+      $('#pair-note').textContent = note;
+    }
+    switches('[data-pair]',showPairs);
     // Median times in milliseconds from docs/benchmarks.md, GNU then rarallel.
     const measurements = [
       ['-j1 true ::: x を 1 回実行', 101.71, 8.85],
@@ -830,10 +1674,471 @@ cargo build --locked --release</pre>
       timers.set(toast,setTimeout(() => { toast.textContent = '' },2200));
     }
     all('[data-copy]').forEach(button => button.onclick = () => copyExample(button));
+    renderCommand($('#demo-command').textContent,$('#demo-command'));
     renderExample(activeTab,false);
     const windows = /^Win/i.test(navigator.userAgentData?.platform || navigator.platform);
     $(windows ? '[data-env="windows"]' : '[data-env="posix"]').click();
     route();
+
+    // Option names, categories, value syntax, summary, notes, example, compatibility.
+    const categories = {
+      all:'すべて', run:'実行と並列数', input:'入力と CSV', replace:'置換と引用',
+      pipe:'パイプと分割', output:'出力と進捗', log:'記録と再開', resources:'負荷とリソース',
+      terminal:'端末とセマフォ', config:'設定と情報', extra:'rarallel 独自'
+    };
+    const options = JSON.parse($('#option-data').textContent).map(([flags,group,value,summary,detail,example,status])=>{
+      const names=flags.split(' ');
+      const id='opt-'+names[0].replace(/^-+/,'');
+      const tokens=[flags,summary,detail,categories[group],value].join(' ').toLowerCase();
+      return {names,id,group,value,summary,detail,example,status,tokens};
+    });
+    const search=$('#find-option'), categorySelect=$('#category-select'), optionList=$('#option-list');
+    const pageSize=10;
+    let category='all', page=1, showAll=false;
+    const categoryMatches=(item,group)=>group==='all' || (group==='extra' ? item.status==='独自' : group===item.group);
+    function element(tag,cls,text) {
+      const el=document.createElement(tag);
+      if (cls) el.className=cls;
+      if (text!==undefined) el.textContent=text;
+      return el;
+    }
+    const icon=name=>'<svg class="i" aria-hidden="true"><use href="#'+name+'"/></svg>';
+
+    // Each row gives the literal token, meaning, sample input, output, and
+    // optional CLI flags and input sources. Both shells use these same values.
+    const fieldGroups = [
+      {
+        title:'入力・パス・ジョブ番号',
+        note:'置換は一度だけです。位置を省いた {} や {/} は、複数の引数があればそれぞれに作用します。パス区切りは /、Windows では \\ も使えます。{@名前} の「名前」は --pool で指定したプール名です。',
+        rows:[
+          ['{}','入力そのもの','dir/report.tar.gz','dir/report.tar.gz'],
+          ['{/}','ファイル名','dir/report.tar.gz','report.tar.gz'],
+          ['{//}','親ディレクトリ。区切りがなければ .','dir/report.tar.gz','dir'],
+          ['{.}','最後の拡張子を除いたパス','dir/report.tar.gz','dir/report.tar'],
+          ['{/.}','最後の拡張子を除いたファイル名','dir/report.tar.gz','report.tar'],
+          ['{#}','1 始まりのジョブ連番。完了順とは独立','A → B','1\n2','', '::: A B'],
+          ['{%}','初回に割り当てたスロット番号。空くと再利用','-j1 で A → B','1\n1','-j1','::: A B'],
+          ['{@gpu}','プール名で割り当て値を参照。rarallel 独自','--pool gpu=2','2','--pool gpu=2','::: task']
+        ]
+      },
+      {
+        title:'引数の位置・列名・正規表現の捕捉',
+        note:'{N} は 1 始まり、{-N} は末尾から数えます。番号の後にパス操作や --plus の演算を続けられます。列名には /、//、.、/. を付けられます。{N.M} の M は --match の括弧を左から数えた番号です。',
+        rows:[
+          ['{1}','先頭の引数または列','red / blue','red','','::: red ::: blue'],
+          ['{2}','2 番目の引数または列','red / blue','blue','','::: red ::: blue'],
+          ['{-1}','最後の引数または列','red / blue','blue','','::: red ::: blue'],
+          ['{-2}','末尾から 2 番目','red / blue','red','','::: red ::: blue'],
+          ['{0}','位置を指定しない {} と同じ','sky','sky'],
+          ['{2/}','2 番目のファイル名','A / dir/note.md','note.md','','::: A ::: dir/note.md'],
+          ['{1//}','先頭の親ディレクトリ','dir/note.md','dir'],
+          ['{1.}','先頭の最後の拡張子を除く','dir/note.md','dir/note'],
+          ['{-1/.}','末尾のファイル名から拡張子を除く','dir/note.md','note'],
+          ['{file}','--header : で列名を指定','file = dir/note.md','dir/note.md','--csv --header :',"::: 'file,size' 'dir/note.md,42'"],
+          ['{file/}','列のファイル名','file = dir/note.md','note.md','--csv --header :',"::: 'file,size' 'dir/note.md,42'"],
+          ['{file//}','列の親ディレクトリ','file = dir/note.md','dir','--csv --header :',"::: 'file,size' 'dir/note.md,42'"],
+          ['{file.}','列の最後の拡張子を除く','file = dir/note.md','dir/note','--csv --header :',"::: 'file,size' 'dir/note.md,42'"],
+          ['{file/.}','列のファイル名から拡張子を除く','file = dir/note.md','note','--csv --header :',"::: 'file,size' 'dir/note.md,42'"],
+          ['{1.1}','1 番目の引数の第 1 捕捉グループ','img-7','img',"--match '([a-z]+)-([0-9]+)'"],
+          ['{1.2:%03d}','第 2 捕捉グループを 3 桁に整形','img-7','007',"--match '([a-z]+)-([0-9]+)'"],
+          ['{2.1}','--match +1 で最初の正規表現を再利用','img-7 / raw-8','raw',"--match '([a-z]+)-([0-9]+)' --match +1",'::: img-7 ::: raw-8']
+        ]
+      },
+      {
+        title:'複数の拡張子・パスの切り出し', plus:true,
+        note:'ドットの数が対象の拡張子の数です。必要な数が足りないとき、削除する形式は変換前の値、切り出す形式は空文字を返します。{+/} と {//} は区切りがないときの結果が異なります。',
+        rows:[
+          ['{..}','拡張子を 2 つ除いたパス','dir/report.v1.tar.gz','dir/report.v1'],
+          ['{...}','拡張子を 3 つ除いたパス','dir/report.v1.tar.gz','dir/report'],
+          ['{/..}','拡張子を 2 つ除いたファイル名','dir/report.v1.tar.gz','report.v1'],
+          ['{/...}','拡張子を 3 つ除いたファイル名','dir/report.v1.tar.gz','report'],
+          ['{+/}','最後のパス区切りより前。区切りがなければ空','dir/report.v1.tar.gz','dir'],
+          ['{+.}','入力の最後のドットより後','dir/report.v1.tar.gz','gz'],
+          ['{+..}','末尾の拡張子 2 つ','dir/report.v1.tar.gz','tar.gz'],
+          ['{+...}','末尾の拡張子 3 つ','dir/report.v1.tar.gz','v1.tar.gz']
+        ]
+      },
+      {
+        title:'総数・ゼロ埋め・連番とスロットの演算', plus:true,
+        note:'{##} と {0#} は総数を事前集計します。パイプ処理では --total-jobs N を明示します。{0#} と {0%} のゼロ埋めには --plus が必要です。seq と slot は引数ごとに展開され、符号付き整数との演算を 1 回だけ指定できます。先頭が 0 の複数桁は 8 進数で、ゼロ除算と桁あふれはエラーです。',
+        rows:[
+          ['{##}','ジョブ総数。例では 2 件とも 2','A → B','2\n2','','::: A B'],
+          ['{0#}','総数の桁数に合わせた連番','総数 12・1 件目','01','--total-jobs 12','::: A'],
+          ['{0%}','並列数の桁数に合わせたスロット番号','-j12・スロット 1','01','-j12','::: A'],
+          ['{seq}','ジョブ連番','A → B','1\n2','','::: A B'],
+          ['{slot}','初回のスロット番号','-j1 で A → B','1\n1','-j1','::: A B'],
+          ['{seq+3}','連番に加算','1 件目','4','','::: A'],
+          ['{seq-1}','0 始まりの連番','1 件目','0','','::: A'],
+          ['{seq*2}','連番を 2 倍','1 件目','2','','::: A'],
+          ['{seq/2}','割り切れなければ小数を返す','1 件目','0.5','','::: A'],
+          ['{seq%2}','連番を 2 で割った余り','A → B','1\n0','','::: A B'],
+          ['{slot+3}','スロット番号に加算','スロット 1','4','-j1','::: A'],
+          ['{slot-1}','0 始まりのスロット番号','スロット 1','0','-j1','::: A'],
+          ['{slot*3}','スロット番号を 3 倍','スロット 1','3','-j1','::: A'],
+          ['{slot/2}','スロット番号を 2 で割る','スロット 1','0.5','-j1','::: A'],
+          ['{slot%2}','スロット番号を 2 で割った余り','スロット 1','1','-j1','::: A']
+        ]
+      },
+      {
+        title:'部分文字列・既定値・大文字と小文字', plus:true,
+        note:'{:開始位置:長さ} は先頭を 0 としてバイト単位で切り出します。日本語は途中で分割されることがあります。{:-既定値} は空文字や 0 に備える記法です。大小文字変換は ASCII が対象で、^ や , の後ろには正規表現を指定します。',
+        rows:[
+          ['{:2}','先頭から 2 バイト飛ばし、末尾まで','abcdef','cdef'],
+          ['{:1:3}','位置 1 から 3 バイト','abcdef','bcd'],
+          ['{:-other}','空文字または文字列 0 のときに使う既定値','0','other'],
+          ['{^.}','先頭で一致した部分を大文字に','aBc','ABc'],
+          ['{^^.}','一致した部分をすべて大文字に','aBc','ABC'],
+          ['{,.}','先頭で一致した部分を小文字に','AbC','abC'],
+          ['{,,.}','一致した部分をすべて小文字に','AbC','abc'],
+          ['{2^^.}','2 番目の引数に対して変換','abc / def','DEF','','::: abc ::: def']
+        ]
+      },
+      {
+        title:'正規表現による削除・置換', plus:true,
+        note:'{#パターン} は先頭から、{%パターン} は末尾から一致を削除します。{/パターン/置換先} のパターンもバイト単位の正規表現です。置換先の $1 は文字どおりに入り、捕捉グループに展開されません。任意の Perl 式や jq 式には対応していません。',
+        rows:[
+          ['{#.*-}','先頭から最短の一致を削除','a-b-c','b-c'],
+          ['{##.*-}','先頭から最長の一致を削除','a-b-c','c'],
+          ['{%-.*}','末尾の最短の一致を削除','a-b-c','a-b'],
+          ['{%%-.*}','末尾の最長の一致を削除','a-b-c','a'],
+          ['{/ab/X}','最初の一致を X に置換','12ab34ab','12X34ab'],
+          ['{//ab/X}','すべての一致を X に置換','12ab34ab','12X34X'],
+          ['{/#ab/X}','先頭の一致だけを X に置換','ab12ab','X12ab'],
+          ['{/%ab/X}','末尾の一致だけを X に置換','ab12ab','ab12X']
+        ]
+      },
+      {
+        title:'入力の組み合わせを絞り込む', plus:true,
+        note:'コマンド内に書くと、引数全体を調べて条件外のジョブを除きます。残った値はそのまま展開します。位置を指定しても全引数が判定対象です。連番は除外前に付きます。例では A と B の直積 4 件から選びます。',
+        rows:[
+          ['{uniq}','同じ値を 2 回以上含む組を除外','A B × A B','A B\nB A','','::: A B ::: A B'],
+          ['{choose_k}','バイト列として厳密な昇順の組だけ残す','A B × A B','A B','','::: A B ::: A B'],
+          ['{1uniq}','重複のない組の第 1 引数','A B × A B','A\nB','','::: A B ::: A B'],
+          ['{2choose_k}','昇順の組の第 2 引数','A B × A B','B','','::: A B ::: A B']
+        ]
+      },
+      {
+        title:'ローカル実行でのホスト関連記号', plus:true,
+        note:'置換結果は変数参照の文字列です。例は -q でそのまま表示します。通常の /bin/sh では先頭の 2 つはローカルを示す : に、残りは変数未設定なら空になります。PowerShell の環境変数は $env:名前 で参照します。--exec は文字列のまま渡し、SSH 接続は行いません。',
+        rows:[
+          ['{host}','ホストの変数参照','ローカル','${PARALLEL_SSHHOST}','-q','::: A'],
+          ['{sshlogin}','ログイン先の変数参照','ローカル','${PARALLEL_SSHLOGIN}','-q','::: A'],
+          ['{hgrp}','ホストグループの変数参照','ローカル','${PARALLEL_HOSTGROUPS}','-q','::: A'],
+          ['{agrp}','引数のホストグループの変数参照','ローカル','${PARALLEL_ARGHOSTGROUPS}','-q','::: A']
+        ]
+      },
+      {
+        title:'表示書式を指定する :%',
+        note:'閉じ括弧の前に :% と書式を付けます。フラグは -（左寄せ）、0（ゼロ埋め）、+（符号）、空白（正数の前に空白）、#（基数の接頭辞など）。幅は最大 131072、精度は最大 65531。--plus では {seq*3:%04d} のように演算後の値も整形できます。',
+        rows:[
+          ['{:%s}','文字列','apple','apple'],
+          ['{:%.3s}','文字列の先頭 3 バイト','apple','app'],
+          ['{:%-5s}','幅 5 で左寄せ。末尾に空白 2 個','abc','abc  '],
+          ['{:%c}','数値を 1 バイトの文字に変換','65','A'],
+          ['{:%d}','符号付き 10 進整数','-42','-42'],
+          ['{:%+i}','10 進整数。正の符号も表示','42','+42'],
+          ['{:%u}','符号なし 10 進整数','42','42'],
+          ['{:%o}','8 進整数','42','52'],
+          ['{:%#06x}','小文字の 16 進数。接頭辞とゼロ埋め','123','0x007b'],
+          ['{:%X}','大文字の 16 進数','255','FF'],
+          ['{:%b}','2 進整数','10','1010'],
+          ['{:%.2f}','固定小数点。小数部 2 桁','3.14159','3.14'],
+          ['{:%.1F}','固定小数点。小数部 1 桁','3.14159','3.1'],
+          ['{:%.2e}','指数表記。小文字の e','12345','1.23e+04'],
+          ['{:%.2E}','指数表記。大文字の E','12345','1.23E+04'],
+          ['{:%.3g}','有効数字 3 桁。必要に応じて指数表記','12345','1.23e+04'],
+          ['{:%.3G}','有効数字 3 桁。指数記号は大文字','12345','1.23E+04'],
+          ['{#:%04d}','ジョブ連番を 4 桁に整形','1 件目','0001','','::: A'],
+          ['{%:%02d}','スロット番号を 2 桁に整形','スロット 1','01','-j1','::: A'],
+          ['{1:%03d}','位置を指定して 3 桁に整形','7','007']
+        ]
+      },
+      {
+        title:'置換記号の名前を変更する',
+        note:'オプションで既定の記号を別の文字列に変更できます。変更前の記号は置換されません。波括弧付きの名前にすると、{2item} のように位置も付けられます。',
+        rows:[
+          ['{item}','-I または --replace で {} を変更','A','A',"-I '{item}'"],
+          ['{2item}','変更した記号に位置を指定','A / B','B',"-I '{item}'",'::: A ::: B'],
+          ['SEQ','--seqreplace で {#} を変更','1 件目','1','--seqreplace SEQ','::: A'],
+          ['SLOT','--slotreplace で {%} を変更','スロット 1','1','-j1 --slotreplace SLOT','::: A'],
+          ['BASE','--basenamereplace で {/} を変更','dir/note.md','note.md','--basenamereplace BASE'],
+          ['DIR','--dirnamereplace で {//} を変更','dir/note.md','dir','--dirnamereplace DIR'],
+          ['STEM','--extensionreplace で {.} を変更','dir/note.md','dir/note','--extensionreplace STEM'],
+          ['NAME','--basenameextensionreplace で {/.} を変更','dir/note.md','note','--basenameextensionreplace NAME']
+        ]
+      }
+    ];
+    function fieldCommand([token,,input,,flags='',source], plus, powershell) {
+      const args=['rarallel','-k'];
+      if (plus) args.push('--plus');
+      if (flags) args.push(flags);
+      if (powershell) {
+        args.push('--shell pwsh');
+        if (flags!=='-q') args.push('-q');
+        // Write-Host joins several arguments on one line, like echo.
+        args.push(token==='{uniq}' || token==='{choose_k}' ? 'Write-Host' : 'Write-Output');
+      } else args.push('echo');
+      args.push("'"+token+"'",source || "::: '"+input+"'");
+      return args.join(' ');
+    }
+    const fieldList=$('#field-list'), fieldSearch=$('#find-field');
+    let fieldMode='all';
+    function fieldRow(row,plus,id) {
+      const [token,description,input,result]=row;
+      const entry=element('details','field-row');
+      const heading=element('summary','field-grid');
+      const mark=element('code','mark-token',token);
+      const exampleInput=element('code','field-input',input);
+      const exampleResult=element('code','field-result',result);
+      heading.append(mark,element('span','field-meaning',description),exampleInput);
+      heading.insertAdjacentHTML('beforeend',icon('arrow'));
+      heading.append(exampleResult);
+      heading.insertAdjacentHTML('beforeend',icon('down'));
+      const sample=element('div','sample');
+      const code=element('pre','',fieldCommand(row,plus,false));
+      code.id=id;
+      code.dataset.pwsh=fieldCommand(row,plus,true);
+      const button=element('button','copy');
+      button.dataset.copy=id;
+      button.setAttribute('aria-label',token+' の実行例をコピー');
+      button.innerHTML=icon('copy')+'<span>コピー</span>';
+      button.onclick=()=>copyExample(button);
+      sample.append(code,button);
+      entry.append(heading,sample);
+      return entry;
+    }
+    for (const [index,group] of fieldGroups.entries()) {
+      const section=element('details','field-group');
+      section.open=index===0;
+      const title=element('summary');
+      title.append(element('span','group-title',group.title));
+      if (group.plus) title.append(element('code','plus-flag','--plus'));
+      title.append(element('span','group-size'));
+      title.insertAdjacentHTML('beforeend',icon('down'));
+      const columns=element('div','field-grid field-labels');
+      for (const col of ['置換記号の例','意味','入力・条件','','結果']) columns.append(element('span','',col));
+      const rows=group.rows.map((row,i)=>fieldRow(row,group.plus,'field-'+index+'-'+i));
+      section.append(title,element('p','field-note',group.note),columns,...rows);
+      fieldList.append(section);
+    }
+    function updateExpandFields() {
+      $('#expand-fields').textContent=fieldList.querySelector('.field-group:not([hidden]):not([open])') ? '全分類を開く' : '全分類を閉じる';
+    }
+    function filterFields() {
+      const query=fieldSearch.value.trim();
+      let count=0,groups=0;
+      fieldGroups.forEach(({title,plus,rows},i)=>{
+        const section=fieldList.children[i];
+        const modeOK=fieldMode==='all' || fieldMode===(plus ? 'plus' : 'base');
+        let hits=0;
+        section.querySelectorAll('.field-row').forEach((entry,j)=>{
+          const [token,description,,,flags]=rows[j];
+          const match=modeOK && [token,description,flags,title,plus?'--plus':''].join(' ').includes(query);
+          entry.hidden=!match;
+          if (match) hits++;
+        });
+        section.hidden=hits===0;
+        section.querySelector('.group-size').textContent=hits+' 件';
+        if (hits) groups++;
+        count+=hits;
+        section.open=hits>0 && (query!=='' || groups===1);
+      });
+      $('#field-count').textContent=groups+' 分類 · '+count+' 件の例';
+      $('#no-fields').hidden=count!==0;
+      $('#expand-fields').hidden=count===0;
+      updateExpandFields();
+    }
+    fieldSearch.oninput=filterFields;
+    switches('[data-field-mode]',({fieldMode:mode})=>{fieldMode=mode; filterFields()});
+    $('#reset-fields').onclick=()=>{
+      fieldSearch.value='';
+      $('[data-field-mode="all"]').click();
+      fieldSearch.focus();
+    };
+    $('#expand-fields').onclick=()=>{
+      const open=Boolean(fieldList.querySelector('.field-group:not([hidden]):not([open])'));
+      for (const section of fieldList.children) if (!section.hidden) section.open=open;
+      updateExpandFields();
+    };
+    fieldList.addEventListener('toggle',event=>{
+      if (event.target.classList.contains('field-group')) updateExpandFields();
+    },true);
+    filterFields();
+
+    // Both selectors change all syntax examples, including the commands copied from rows.
+    const syntaxSamples=all('#syntax [data-pwsh]').map(node=>[node,node.textContent]);
+    function selectSyntaxShell(shell) {
+      syntaxShell=shell;
+      for (const button of all('[data-syntax-shell]')) {
+        button.setAttribute('aria-pressed',String(button.dataset.syntaxShell===shell));
+      }
+      for (const [node,posix] of syntaxSamples) node.textContent=shell==='pwsh' ? node.dataset.pwsh : posix;
+      $('#syntax').classList.toggle('powershell',shell==='pwsh');
+      $('#pwsh-tip').hidden=shell!=='pwsh';
+      all('#syntax .copy').forEach(resetCopy);
+      showPairs($('[data-pair][aria-pressed="true"]').dataset);
+    }
+    for (const button of all('[data-syntax-shell]')) {
+      button.onclick=()=>selectSyntaxShell(button.dataset.syntaxShell);
+    }
+    selectSyntaxShell(windows ? 'pwsh' : 'sh');
+
+    function chooseCategory(group) {
+      category=group;
+      page=1;
+      showAll=false;
+      renderOptions();
+      if ($('.catalog').getBoundingClientRect().top < $('.top-inner').getBoundingClientRect().bottom) {
+        $('.reference-layout').scrollIntoView();
+      }
+    }
+    for (const [group,title] of Object.entries(categories)) {
+      const button=element('button','',title);
+      button.dataset.group=group;
+      button.append(element('span'));
+      button.onclick=()=>chooseCategory(group);
+      $('#categories').append(button);
+      categorySelect.add(new Option(title,group));
+    }
+    categorySelect.onchange=()=>chooseCategory(categorySelect.value);
+    search.oninput=()=>{page=1; renderOptions()};
+    $('#clear-filter').onclick=()=>{search.value=''; chooseCategory('all'); search.focus()};
+    function optionEntry(item) {
+      const [name,...aliases]=item.names;
+      const entry=element('details','option');
+      entry.id=item.id;
+      const head=element('summary');
+      const signature=element('code','signature',name);
+      if (item.value) signature.append(element('small','',' '+item.value));
+      const shorts=aliases.filter(alias=>alias.length===2);
+      if (shorts.length) signature.append(element('span','short','  '+shorts.join(' ')));
+      head.append(signature,element('span','blurb',item.summary));
+      head.insertAdjacentHTML('beforeend',icon('down'));
+      const info=element('div','option-info');
+      const meta=element('div','option-meta');
+      meta.append(element('span','',categories[item.group]+' · '+(item.status==='独自'?'rarallel 独自':item.status)));
+      if (aliases.length) {
+        const list=element('span','','別名');
+        aliases.forEach(alias=>list.append(element('code','',alias)));
+        meta.append(list);
+      }
+      const link=element('a');
+      link.href='#'+entry.id;
+      link.setAttribute('aria-label',name+' へのリンク');
+      link.innerHTML=icon('link')+'リンク';
+      meta.append(link);
+      const detail=element('p');
+      item.detail.split('\x60').forEach((piece,i)=>detail.append(i%2 ? element('code','',piece) : piece));
+      const sample=element('div','sample');
+      const code=element('pre','',item.example);
+      code.id='example-'+entry.id;
+      const copy=element('button','copy');
+      copy.dataset.copy=code.id;
+      copy.setAttribute('aria-label',name+' の例をコピー');
+      copy.innerHTML=icon('copy')+'<span>コピー</span>';
+      copy.onclick=()=>copyExample(copy);
+      sample.append(code,copy);
+      info.append(meta,detail,sample);
+      if (name==='--plus') {
+        const guide=element('a','text-link','--plus の置換記号と実行例を見る');
+        guide.href='#syntax-placeholders';
+        guide.onclick=()=>{
+          fieldSearch.value='';
+          $('[data-field-mode="plus"]').click();
+        };
+        info.append(guide);
+      }
+      entry.append(head,info);
+      return entry;
+    }
+    function matchOptions() {
+      const words=search.value.trim().split(/\s+/).map(word=>
+        word.startsWith('--') ? word.split('=')[0] : word.replace(/^(-[a-zA-Z])[+-]?\d+%?$/, '$1'));
+      return options.filter(item=>words.every(word=>{
+        if (/^-[^-]$/.test(word)) return item.names.includes(word);
+        const lower=word.toLowerCase();
+        if (word.startsWith('--')) return item.names.some(alias=>alias.startsWith(lower));
+        return item.tokens.includes(lower);
+      })).sort((a,b)=>Number(b.names.includes(words[0]))-Number(a.names.includes(words[0])));
+    }
+    function updateExpand() {
+      const expanded=optionList.children.length && !optionList.querySelector('details:not([open])');
+      $('#expand-options').textContent=optionList.children.length+(expanded ? ' 件を閉じる' : ' 件を開く');
+    }
+    optionList.addEventListener('toggle',updateExpand,true);
+    $('#expand-options').onclick=()=>{
+      const open=Boolean(optionList.querySelector('details:not([open])'));
+      for (const item of optionList.children) item.open=open;
+      updateExpand();
+    };
+    function toPage(n) {
+      page=n;
+      renderOptions();
+      $('#options').scrollIntoView();
+      $('#option-list summary')?.focus({preventScroll:true});
+    }
+    $('#show-all').onclick=()=>{showAll=!showAll; toPage(1)};
+    function renderOptions() {
+      const matches=matchOptions();
+      const results=matches.filter(item=>categoryMatches(item,category));
+      for (const button of $('#categories').children) {
+        const group=button.dataset.group;
+        const count=matches.filter(item=>categoryMatches(item,group)).length;
+        button.setAttribute('aria-pressed',String(category===group));
+        button.lastChild.textContent=count;
+        categorySelect.querySelector('[value="'+group+'"]').textContent=categories[group]+'（'+count+'）';
+      }
+      categorySelect.value=category;
+      const offset=showAll ? 0 : (page-1)*pageSize;
+      const entries=showAll ? results : results.slice(offset,offset+pageSize);
+      $('#match-count').textContent=results.length+' 件'+(entries.length<results.length ? '中 '+(offset+1)+'〜'+(offset+entries.length)+' 件' : '');
+      $('#no-options').hidden=results.length>0;
+      $('#expand-options').hidden=results.length===0;
+      $('#show-all').hidden=results.length<=pageSize;
+      $('#show-all').textContent=showAll ? '10 件ずつ表示' : results.length+' 件をまとめて表示';
+      optionList.replaceChildren(...entries.map(optionEntry));
+      updateExpand();
+      const pages=$('#pages');
+      pages.replaceChildren();
+      const last=Math.ceil(results.length/pageSize);
+      if (showAll || last<2) return;
+      function pageButton(number,title) {
+        const btn=element('button');
+        btn.innerHTML=title ? icon('arrow') : String(number);
+        btn.setAttribute('aria-label',title || number+' ページ目');
+        if (!title && number===page) btn.setAttribute('aria-current','page');
+        btn.disabled=number<1 || number>last;
+        btn.onclick=()=>toPage(number);
+        pages.append(btn);
+      }
+      pageButton(page-1,'前のページ');
+      for (let n=1;n<=last;n++) {
+        if (n===1 || n===last || Math.abs(n-page)<=1) pageButton(n);
+        else if (n===2 || n===last-1) pages.append('…');
+      }
+      pageButton(page+1,'次のページ');
+    }
+    function openReference() {
+      if (!location.hash.startsWith('#opt-')) return;
+      const name=location.hash.slice(5);
+      const index=options.findIndex(item=>item.names.some(flag=>flag.replace(/^-+/,'')===name));
+      if (index<0) return;
+      const id=options[index].id;
+      if (!document.getElementById(id)) {
+        search.value='';
+        category='all';
+        showAll=false;
+        page=Math.floor(index/pageSize)+1;
+        renderOptions();
+      }
+      const entry=document.getElementById(id);
+      entry.open=true;
+      entry.scrollIntoView();
+      entry.querySelector('summary').focus({preventScroll:true});
+    }
+    renderOptions();
+    window.addEventListener('hashchange',openReference);
+    openReference();
   </script>
 </body>
 </html>

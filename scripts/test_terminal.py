@@ -98,7 +98,7 @@ class TerminalTests(unittest.TestCase):
     def test_startup_banner(self):
         version = self.startup("--version")
         self.assertRegex(version, rb"^rarallel [^ ]+ \(GNU Parallel 20261222 local compatibility, experimental\)\n\Z")
-        colored = b"\x1b[38;2;253;80;27m///\x1b[0m"
+        colored = b"\x1b[1;38;2;253;80;27m///\x1b[0m"
         banner = self.startup()
         self.assertEqual(banner, b"\n  " + colored + b"  " + version.partition(b" (")[0] + b"\n\n"
                          b"  Local parallel command runner written in Rust.\n"
@@ -116,6 +116,44 @@ class TerminalTests(unittest.TestCase):
         self.assertEqual(self.startup(command=command, stdin_tty=False), b"ready\n")
         self.assertEqual(self.startup(command=command, stdout_tty=False), b"ready\n")
         self.assertEqual(self.startup("-j1", command=command), b"ready\n")
+
+    def test_tui_updates_in_place_between_job_outputs(self):
+        code, text = self.tty(
+            ["--tui", "-j1", "sleep {}; echo done-$PARALLEL_SEQ", ":::", "1.2", "0.5"])
+        self.assertEqual(code, 0, text)
+        # The elapsed time changes during the first job, but its command stays put.
+        self.assertEqual(text.count(b"sleep 1.2"), 1)
+        self.assertEqual(re.findall(rb"done-\d+\n", text), [b"done-1\n", b"done-2\n"])
+        self.assertNotIn(b"done-1\n\n", text)
+        self.assertIn(b"2 succeeded, 0 failed", text)
+
+    def test_tui_headers_follow_exec_and_resource_pool(self):
+        for options, header in [
+            ([], b"JOB SLOT ELAPSED COMMAND"),
+            (["--exec"], b"JOB SLOT ELAPSED COMMAND ARGS"),
+            (["--pool", "gpu=0"], b"JOB SLOT ELAPSED RESOURCES COMMAND"),
+            (["--pool", "gpu=0", "--exec"], b"JOB SLOT ELAPSED RESOURCES COMMAND ARGS"),
+        ]:
+            with self.subTest(options=options):
+                code, text = self.tty(["--tui", "-j1", *options, "sleep", "{}", ":::", "0.3"])
+                self.assertEqual(code, 0, text)
+                self.assertIn(b"\x1b[1mJOB", text)
+                self.assertIn(b"\x1b[22m", text)
+                # Ratatui can position adjacent columns with spaces or cursor movement.
+                text = re.sub(rb"\x1b\[[\d;]*[A-Za-z]", b" ", text)
+                self.assertEqual(re.findall(rb"[A-Z]{2,}", text), header.split())
+                self.assertEqual(b"gpu=0" in text, "--pool" in options)
+                self.assertRegex(text, rb"sleep\s+0\.3")
+
+    def test_tui_keeps_partial_lines_and_does_not_add_blank_lines(self):
+        for command in ("printf result-{}", "printf result-{} >&2",
+                        "printf result-{}; printf '\\n' >&2"):
+            with self.subTest(command=command):
+                code, text = self.tty(["--tui", command, ":::", "end"])
+                self.assertEqual(code, 0, text)
+                self.assertIn(b"result-end\n", text)
+                self.assertNotIn(b"result-end\n\n", text)
+                self.assertIn(b"rarallel: 1 succeeded", text)
 
     def test_tty_defaults_and_open_tty(self):
         command = "for i in 0 1 2; do if [ -t $i ]; then echo yes; else echo no; fi; done; : {}"

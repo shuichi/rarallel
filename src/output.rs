@@ -319,7 +319,7 @@ async fn collect(
     })
 }
 
-fn emit(mut src: impl Read, err: bool, style: Style<'_>, o: &Options) -> io::Result<()> {
+fn emit(mut src: impl Read, err: bool, style: Style<'_>, o: &Options) -> io::Result<Option<u8>> {
     let mut buf = [0; 65536];
     let mut last = None;
     let mut replay =
@@ -340,9 +340,11 @@ fn emit(mut src: impl Read, err: bool, style: Style<'_>, o: &Options) -> io::Res
     } else if (o.color || o.color_failed) && last.is_some_and(|byte| byte != b'\n') {
         write_chunk(err, b"\n", style, &mut last)?;
     }
-    Ok(())
+    Ok(last)
 }
 
+/// Return the last byte of grouped terminal output, if any, so the inline
+/// display can start on a fresh line without changing the job's stdout.
 pub fn end(
     o: &Options,
     job: &Job,
@@ -350,7 +352,7 @@ pub fn end(
     mut out: Capture,
     mut err: Capture,
     table: Option<&mut crate::results::TableWriter>,
-) -> Result<()> {
+) -> Result<Option<u8>> {
     let expand = |s: &std::ffi::OsStr| template::expand(&o.template, job, a.slot, &a.resources, s);
     let tag = o.tag.as_deref().map(expand).transpose()?.map(|s| raw(&s));
     if let Some(name) = &o.results
@@ -368,7 +370,7 @@ pub fn end(
         } else {
             expand(name)?
         };
-        return crate::results::save(
+        crate::results::save(
             &expanded,
             crate::results::Layout::new(&o.input, &expanded != name, tag.as_deref()),
             job,
@@ -376,7 +378,8 @@ pub fn end(
             &mut out.reader,
             &mut err.reader,
             table,
-        );
+        )?;
+        return Ok(None);
     }
     if !o.logs.dry_run
         && let Some(delimiter) = o.files
@@ -393,7 +396,7 @@ pub fn end(
         }
         dest.write_all(&name)?;
         dest.flush()?;
-        return Ok(());
+        return Ok(Some(delimiter));
     }
     let style = Style::new(
         a.seq,
@@ -402,9 +405,10 @@ pub fn end(
         o.color_failed && a.exit != 0 && (o.mode != Mode::Lines || o.latest_line),
     );
     if let Some(line) = out.latest {
-        return Ok(line.finish(err.latest, a.seq, style)?);
+        line.finish(err.latest, a.seq, style)?;
+        return Ok(None);
     }
-    emit(out.reader, false, style, o)?;
-    emit(err.reader, true, style, o)?;
-    Ok(())
+    let stdout = emit(out.reader, false, style, o)?;
+    let stderr = emit(err.reader, true, style, o)?;
+    Ok(stderr.or(stdout))
 }

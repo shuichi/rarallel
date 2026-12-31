@@ -35,7 +35,9 @@ pub struct Completed {
 }
 
 impl Task {
-    pub fn prepare(&mut self, o: &Options) -> Result<()> {
+    /// For --exec, return the end of the quoted executable in the display
+    /// command. The UI must not guess argv boundaries by splitting on spaces.
+    pub fn prepare(&mut self, o: &Options) -> Result<Option<usize>> {
         let a = &mut self.attempt;
         if o.cat || o.fifo {
             let temp = tokio::task::block_in_place(|| tempfile::tempdir_in(&o.tmpdir))?;
@@ -57,7 +59,7 @@ impl Task {
                 self.job.payload = payload;
             }
             ensure!(!self.argv.is_empty(), "empty command");
-            a.command = self
+            let words = self
                 .argv
                 .iter()
                 .map(|s| {
@@ -67,10 +69,11 @@ impl Task {
                         Ok(raw(s))
                     }
                 })
-                .collect::<Result<Vec<_>>>()?
-                .join(&b' ');
+                .collect::<Result<Vec<_>>>()?;
+            a.command = words.join(&b' ');
+            return Ok(o.template.exec.then(|| words[0].len()));
         }
-        Ok(())
+        Ok(None)
     }
     fn command(&self, o: &Options) -> Result<Command> {
         let a = &self.attempt;
