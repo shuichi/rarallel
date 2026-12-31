@@ -18,7 +18,7 @@ fn print_banner() -> io::Result<()> {
     writeln!(out, "  Local parallel command runner written in Rust.")?;
     writeln!(
         out,
-        "  GNU Parallel {} compatible (experimental)\n",
+        "  GNU Parallel {} almost compatible\n",
         compat::REFERENCE
     )?;
     writeln!(out, "  Run 'rarallel --help' for usage.\n")

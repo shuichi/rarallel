@@ -2,7 +2,7 @@
 
 Rust で実装したローカル並列実行コマンドです。GNU Parallel 20261222 のローカル実行と互換性を持つことを目標にしています。**現在は実験版です。** 既存スクリプトを置き換える前に [互換表](docs/compatibility.md) と `--check` で利用する構文を確認してください。オプション名を認識しても、全組み合わせの動作が一致するとは限りません。
 
-macOS（Apple Silicon）で実行試験を行いました。現行版の Windows（ARM64・x64）、Linux x64、WSL での実機検証は未実施です。
+macOS（Apple Silicon）と Windows x64 の実機で動作を確認しました。[Windows x64 ネイティブ版](docs/validation.md#windows-x64-ネイティブ版)はデバッグ版・リリース版ともに Rust 試験 144 件すべてに合格し、ZIP 展開後も移植性試験に合格しました。現行版の Windows ARM64、Linux x64、WSL での実機検証は未実施です。
 
 互換性の判断では、実装の単純さと堅牢性、3 OS での一貫性、GNU 版を単独実行した場合との一致の順に優先します。[外部仕様](SPEC.md#互換性の境界) には対応範囲や意図的な差異を、[検証記録](docs/validation.md) には実機で比較した条件をまとめています。
 
@@ -54,12 +54,14 @@ $ rarallel
   ///  rarallel 0.2.0
 
   Local parallel command runner written in Rust.
-  GNU Parallel 20261222 compatible (experimental)
+  GNU Parallel 20261222 almost compatible
 
   Run 'rarallel --help' for usage.
 ```
 
-案内を表示するのは、**標準入力と標準出力がともに端末の場合だけ**です。どちらかがパイプやファイルなら、従来どおり入力行をシェルコマンドとして実行します。端末からコマンドを手入力するには `rarallel -j2` のようにオプションを指定してください。バージョンを 1 行で取得するには `rarallel --version` を使います。
+案内を表示するのは、**標準入力と標準出力がともに端末の場合だけ**です。どちらかがパイプやファイルなら、従来どおり入力行をシェルコマンドとして実行します。端末からコマンドを手入力するには `rarallel -j2` のようにオプションを指定してください。
+
+`rarallel --version`（`-V`）は 1 行目に `rarallel` とバージョン番号を、続く 3 行に著作権表示、ライセンス、公式サイトを表示します。
 
 ## 使用例
 
@@ -351,7 +353,7 @@ python3 scripts/test_bench.py -v
 python3 scripts/bench.py
 ```
 
-`scripts/portable.py` は 3 OS 共通です。GNU 比較と端末試験は macOS / Linux 用です。`sh scripts/reference.sh` は GNU Parallel 20261222 と Text::CSV のハッシュを検証して `target/` に展開し、Rust の実機比較を実行します。`python3 scripts/differential.py` は 29 系列 12,000 ケースで終了状態と両出力を比較し、900 件では生成ファイルやディレクトリも検査します。`--quick` は 1,202 ケースです。意図的な差異も JSONL に記録し、`--strict` ではその差異も失敗に数えます。[検証記録](docs/validation.md) に再現方法を記載しています。端末試験では `PARALLEL_TMUX` に tmux のパスを設定すると専用ソケットで tmux も検証できます。
+`scripts/portable.py` は 3 OS 共通です。GNU 比較と `scripts/test_terminal.py` は macOS / Linux 用です。`sh scripts/reference.sh` は GNU Parallel 20261222 と Text::CSV のハッシュを検証して `target/` に展開し、Rust の実機比較を実行します。`python3 scripts/differential.py` は 29 系列 12,000 ケースで終了状態と両出力を比較し、900 件では生成ファイルやディレクトリも検査します。`--quick` は 1,202 ケースです。意図的な差異も JSONL に記録し、`--strict` ではその差異も失敗に数えます。[検証記録](docs/validation.md) に再現方法を記載しています。端末試験では `PARALLEL_TMUX` に tmux のパスを設定すると専用ソケットで tmux も検証できます。
 
 [ベンチマーク](docs/benchmarks.md)では、ファイルのチェックサム計算、ログの圧縮と抽出、CSV からの画像生成など 8 ケースで GNU Parallel 20261222 と比較します。`python3 scripts/bench.py --quick` で動作を確認できます。通常の計測では各回の出力を検証し、所要時間と処理量を `target/bench.json` に保存します。比較には `scripts/reference.sh` で用意した固定版を優先し、`GNU_PARALLEL` でも指定できます。
 

@@ -96,13 +96,17 @@ class TerminalTests(unittest.TestCase):
         return output.replace(b"\r", b"")
 
     def test_startup_banner(self):
-        version = self.startup("--version")
-        self.assertRegex(version, rb"^rarallel [^ ]+ \(GNU Parallel 20261222 local compatibility, experimental\)\n\Z")
+        title, _, details = self.startup("--version").partition(b"\n")
+        self.assertRegex(title, rb"^rarallel \S+\Z")
+        self.assertEqual(details.decode(),
+                         " © 2027 Shuichi Kurabayashi\n"
+                         " License GPLv3+: GNU GPL version 3 or later https://gnu.org/licenses/gpl.html\n"
+                         " Web site: https://shuichi.github.io/rarallel/\n")
         colored = b"\x1b[1;38;2;253;80;27m///\x1b[0m"
         banner = self.startup()
-        self.assertEqual(banner, b"\n  " + colored + b"  " + version.partition(b" (")[0] + b"\n\n"
+        self.assertEqual(banner, b"\n  " + colored + b"  " + title + b"\n\n"
                          b"  Local parallel command runner written in Rust.\n"
-                         b"  GNU Parallel 20261222 compatible (experimental)\n\n"
+                         b"  GNU Parallel 20261222 almost compatible\n\n"
                          b"  Run 'rarallel --help' for usage.\n\n")
         (self.root / "config").write_text("--invalid-option\n")
         self.assertEqual(self.startup(NO_COLOR="", PARALLEL="--invalid-option"), banner)

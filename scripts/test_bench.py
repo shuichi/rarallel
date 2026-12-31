@@ -17,7 +17,8 @@ class BenchmarkTests(unittest.TestCase):
         self.report = self.root / "report.json"
 
     def benchmark(self, version="GNU parallel 20261222", command="echo x"):
-        for name, banner in (("gnu", version), ("rarallel", "rarallel 0.2.0")):
+        rarallel = "rarallel 1.2.3\n © 2027 Shuichi Kurabayashi"
+        for name, banner in (("gnu", version), ("rarallel", rarallel)):
             path = self.root / name
             path.write_text(f"""#!/bin/sh
 set -eu
@@ -31,7 +32,7 @@ fi
 [ "$HOME" != /caller ] && [ "$PARALLEL_HOME" != /caller ] || exit 1
 echo {name} >> "${{0%/*}}/order"
 {command if name == 'rarallel' else 'echo x'}
-""")
+""", encoding="utf-8")
             path.chmod(0o700)
         return subprocess.run(
             [sys.executable, Path(__file__).with_name("bench.py"), "--case", "startup",
@@ -45,7 +46,9 @@ echo {name} >> "${{0%/*}}/order"
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual((self.root / "order").read_text().splitlines(),
                          ["gnu", "rarallel", "rarallel", "gnu", "gnu", "rarallel"])
-        result, = json.loads(self.report.read_text())["results"]
+        report = json.loads(self.report.read_text())
+        self.assertEqual(report["tools"]["rarallel"]["version"], "rarallel 1.2.3")
+        result, = report["results"]
         self.assertEqual((result["case"], result["jobs"]), ("startup", 1))
         gnu, rarallel = (result[name]["samples_ms"] for name in ("gnu", "rarallel"))
         self.assertEqual((len(gnu), len(rarallel)), (2, 2))

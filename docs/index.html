@@ -1292,7 +1292,7 @@ cargo build --locked --release</pre>
     ["--use-sockets-instead-of-threads --usesocketsinsteadofthreads", "resources", "", "CPU ソケット数を並列数の計算基準に使用", "macOS と Linux で既定の並列数や `-j100%` の基準をソケット数に変更します。コア数に基づく指定と併用した場合はこちらが優先されます。取得できる数は `--number-of-sockets` で確認できます。", "rarallel --use-sockets-instead-of-threads -j100% echo '{}' ::: a b c", "対応"],
     ["-v", "output", "", "実行前のコマンドを標準出力に表示", "各ジョブの置換を展開したコマンドを、実際に起動する直前に標準出力へ書きます。`--silent` を併用するとこの表示を抑えられます。コマンドを実行せずに確認する場合は `--dry-run` を使います。", "rarallel -v echo '{}' ::: red blue", "対応"],
     ["--verbose -t", "output", "", "実行前のコマンドを標準エラーに表示", "各ジョブの起動直前に展開済みのコマンドを標準エラーへ書き、標準出力を処理結果のために残します。`--silent` を付けてもこの表示は維持されます。", "rarallel -t echo '{}' ::: red blue", "対応"],
-    ["--version -V", "config", "", "rarallel の版と GNU 互換基準を表示", "rarallel 自身のバージョン、互換対象とする GNU Parallel の版、実験版であることを表示して終了します。スクリプトから互換対象の版を判定するには `--min-version` を使えます。", "rarallel --version", "意図的差異"],
+    ["--version -V", "config", "", "本体のバージョンとライセンスを表示", "1 行目に `rarallel` とバージョン番号を、続く 3 行に著作権表示、ライセンス、公式サイトを表示します。互換対象の GNU Parallel の版は `--min-version` で判定できます。", "rarallel --version", "意図的差異"],
     ["--wait", "terminal", "", "同じセマフォの実行枠が空くまで待機", "指定した名前と上限で 1 枠を取得できるまで待ち、コマンドを起動せずに枠を返します。`-j2` などで上限が複数なら、全ジョブの終了前でも空き枠があれば戻ります。", "rarallel --id printer --wait", "対応"],
     ["--workdir --work-dir --wd", "run", "DIR", "ジョブごとに子プロセスの作業場所を変更", "置換を展開したディレクトリと親を自動作成し、子プロセスだけが移動します。`--dry-run` でも作成するため、構文だけを調べるときは `--check` を使います。直接指定した `...` は試行ごとの一時ディレクトリになり、終了後に削除されます。", "rarallel --workdir 'target/job-{#}' 'pwd; echo {}' ::: red blue", "制限付き対応"],
     ["-X", "input", "", "置換を含む語を繰り返して複数の入力を一括処理", "複数の入力を一度の起動にまとめ、`item-{}` のような語を入力ごとに展開します。コマンド長の上限を考慮し、最後のまとまりは実行スロット数に応じて分割します。", "rarallel -j2 -k -X echo 'item-{}' ::: a b c d", "対応"],

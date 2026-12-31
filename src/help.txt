@@ -74,6 +74,7 @@ each input line is a shell command.
                            Sequence-based resume cannot use --shuf or --shard
       --retry-failed       Replay failed commands from a trusted joblog
       --plain              Ignore profiles and $PARALLEL
+  -V, --version            Show version, copyright, license and website
       --shell-completion S Choose auto, bash, zsh or pwsh (alias powershell)
 
 Extensions:

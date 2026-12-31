@@ -46,7 +46,7 @@ def test(binary, root):
     assert run([], b"exit 2\n", code=1) == b""
     version = run(["--version"])
     assert version == run(["-V"]) and version.startswith(b"rarallel ")
-    assert len(version.splitlines()) == 1 and b"\x1b" not in version
+    assert len(version.splitlines()) == 4 and b"\x1b" not in version
     assert run(["--min-version", "20261222"]).strip() == b"20261222"
     assert run(["--min-version", "99999999"], code=255).strip() == b"20261222"
     print("PASS piped commands without arguments and version output")
