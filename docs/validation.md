@@ -1,6 +1,6 @@
 # 2026-12-31 ローカル互換性検証
 
-対象は Apple Silicon 搭載 macOS、Rust 1.101.0、rarallel 0.1.0、GNU Parallel 20261222 です。実行時のユーザー設定を分離し、比較対象はローカルの固定版に限定しました。
+GNU Parallel との比較試験は Apple Silicon 搭載 macOS、Rust 1.101.0、rarallel 0.1.0、GNU Parallel 20261222 で実施しました。実行時のユーザー設定を分離し、比較対象はローカルの固定版に限定しました。
 
 ## 互換性の集計
 
@@ -137,7 +137,9 @@ macOS では `--shell-completion auto` で生成した Bash と Zsh の補完ス
 
 ## Windows と Linux
 
-Windows x64 と Linux x64 では Rust ターゲットの型検査と Clippy を実施しました。クロス検査では BLAKE3 を pure に切り替え、SQLite のリンクと実行は検査していません。標準構成のビルド、Windows Job Object、WSL のファイルシステム、Linux の `/proc/diskstats` は各環境で確認してください。
+**Windows ARM64** では、rarallel 0.2.0 の ARM64 ネイティブ版が実機で動作することを確認しました。x64 エミュレーションでの実行はこの確認に含みません。
+
+Windows x64 と Linux x64 は、各 Rust ターゲット向けの型検査と Clippy を実施しました。クロス検査では BLAKE3 を pure に切り替え、SQLite のリンクと実行は検査していません。Windows x64、Linux x64、WSL の実機検証は未実施です。標準構成のビルド、Windows Job Object、WSL のファイルシステム、Linux の `/proc/diskstats` は各環境で確認してください。
 
 - [Windows x64 用の Codex プロンプト](prompts/windows-x64.md)
 - [Linux・WSL 用の Codex プロンプト](prompts/linux-wsl.md)

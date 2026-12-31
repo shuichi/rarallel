@@ -1,0 +1,941 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>rarallel — Rust 製ローカル並列実行ツール</title>
+  <meta name="description" content="rarallel は GNU Parallel のローカル実行と互換性を目指す Rust 製 CLI。並列処理、GPU の割り当て、ジョブログからの再開をコマンド例で紹介します。">
+  <meta name="theme-color" content="#fafaf8">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 28'%3E%3Cpath fill='%23ff561b' d='M0 27 9 1h7L7 27zm11 0 9-26h7l-9 26zm11 0 9-26h7l-9 26z'/%3E%3C/svg%3E">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('rarallel-theme') || 'light' } catch {}
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #fafaf8; --surface: #fff; --ink: #191a1d; --body: #50545b; --muted: #636871;
+      --line: #dedfdd; --faint: #efefeb; --accent: #fd501b; --link: #be3909;
+      --tint: #ffede4; --grid: #a6a9a7; --wire: #b5b8ba; --node: #fff; --overlay: #fafaf8ed;
+      --mono: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+      --sans: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+      --max: 1176px; --gutter: clamp(22px,6.4vw,98px); --header: 80px;
+    }
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --paper:#141516; --surface:#1d1f21; --ink:#f6f6f4; --body:#c8c9cd; --muted:#adaeb5;
+      --line:#37393b; --faint:#27292b; --accent:#ff6832; --link:#ff8958;
+      --tint:#39241b; --grid:#74777e; --wire:#636970; --node:#242529; --overlay:#141516ee;
+    }
+    * {box-sizing:border-box}
+    html {scroll-behavior:smooth;scroll-padding-top:calc(var(--header) + 24px)}
+    body {margin:0;background:var(--paper);color:var(--ink);font:16px/1.75 var(--sans);-webkit-font-smoothing:antialiased}
+    body:has(dialog[open]) {overflow:hidden}
+    h1,h2,h3,p,pre,figure,dl,dd {margin:0}
+    a {color:inherit;text-decoration:none}
+    button,a {touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+    button {font:inherit;cursor:pointer;background:none;color:inherit;padding:0;border:none}
+    :focus-visible {outline:3px solid #4286ed;outline-offset:4px}
+    ::selection {background:#ffccaf;color:#211c1a}
+    [hidden] {display:none!important}
+    code,pre {font-family:var(--mono)}
+    pre {white-space:pre-wrap;overflow-wrap:anywhere}
+    p code {font-size:.92em;overflow-wrap:anywhere}
+    .icons {position:absolute;width:0;height:0;overflow:hidden}
+    .i {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+    .solid {fill:currentColor;stroke:none}
+    .wrap {max-width:var(--max);width:calc(100% - 2 * var(--gutter));margin-inline:auto}
+    .skip {position:fixed;left:1rem;top:-5rem;background:var(--ink);color:var(--paper);z-index:10;padding:.7rem 1rem}
+    .skip:focus {top:1rem}
+    .brand,.nav,.nav-tools,.btn,.os-list,.platform,.kicker,.top-inner,.controls,.tablist,.copy,.row,.section-label,.metric,.resource,.foot-inner {display:flex;align-items:center}
+    .top {position:sticky;top:0;background:var(--overlay);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom:1px solid var(--line);z-index:5}
+    .top-inner {height:var(--header);justify-content:space-between}
+    .brand {gap:10px;font:750 29px/1 var(--sans);letter-spacing:-1.65px}
+    .mark {width:36px;height:29px;fill:var(--accent)}
+    .nav {gap:clamp(25px,3vw,48px);font-size:14px;font-weight:600;color:var(--body)}
+    .nav a {line-height:40px;position:relative}
+    .nav a:hover,.nav a[aria-current],.nav-tools a:hover,.theme:hover,.foot-inner a:hover {color:var(--link)}
+    .nav a[aria-current]:after {content:"";height:2px;position:absolute;left:0;right:0;bottom:0;background:var(--accent)}
+    .nav-tools {gap:18px}
+    .icon-btn {display:grid;place-items:center;width:36px;height:36px;border-radius:8px}
+    .icon-btn:hover {background:var(--faint)}
+    .theme .sun,[data-theme=dark] .moon,.menu {display:none}
+    [data-theme=dark] .theme .sun {display:block}
+    .nav-github {gap:9px;font-size:15px;font-weight:600}
+    .nav-github .solid {width:21px;height:21px}
+    .nav-github .external {width:15px;height:15px}
+    .divider {height:20px;width:1px;background:var(--line)}
+    .hero-shell {overflow:clip}
+    .hero {position:relative;display:flex;align-items:center;min-height:clamp(512px,41.5vw,600px);padding:62px 0 56px}
+    .intro {position:relative;z-index:1}
+    .kicker {gap:10px;width:fit-content;font:600 13px/1.45 var(--mono);color:var(--link)}
+    .version {display:inline-flex;align-items:center;gap:7px;background:var(--tint);border-radius:6px;padding:5px 9px}
+    .version:before {content:"";width:7px;height:7px;background:var(--accent);border-radius:50%}
+    .stage {font:500 13px var(--mono);color:var(--muted);letter-spacing:.02em}
+    h1 {font:750 clamp(94px,9.15vw,136px)/1 var(--sans);letter-spacing:-.046em;margin:13px 0 21px -.045em}
+    .period {display:inline-block;background:var(--accent);width:.133em;height:.133em;margin-left:.072em;border-radius:14%}
+    .headline {font-size:clamp(25px,2.32vw,34px);line-height:1.45;letter-spacing:-.035em;font-weight:750}
+    .lead {font-size:clamp(15px,1.2vw,17px);line-height:1.9;margin-top:14px;color:var(--body);font-weight:450;letter-spacing:.012em}
+    .actions {flex-wrap:wrap;gap:14px;margin-top:29px}
+    .btn {justify-content:center;gap:10px;padding:0 22px;border-radius:9px;min-height:50px;font-size:15px;font-weight:650;transition:box-shadow .16s,transform .16s}
+    .btn:hover {transform:translateY(-2px)}
+    .btn:active {transform:none}
+    .primary {background:#da3b05;color:white;box-shadow:inset 0 1px #fff3,0 2px 4px #ab3d0c1c}
+    .primary:hover {background:#c83504;box-shadow:0 6px 20px #eb4a1524}
+    .primary .i {width:19px;stroke-width:2.1}
+    .secondary {border:1px solid var(--line);background:var(--surface);box-shadow:0 2px 4px #00000005}
+    .secondary:hover {border-color:var(--muted)}
+    .os-list {margin-top:25px;color:var(--muted);gap:22px;font:500 13px/1.3 var(--sans)}
+    .platform {gap:7px}
+    .platform .i {width:16px;height:17px}
+    .art {position:absolute;display:block;top:50%;transform:translateY(-50%);right:max(-8.8%, 50% - 50vw);width:65%;overflow:visible;user-select:none;pointer-events:none}
+    .art .board {color:var(--wire)}
+    [data-theme=dark] .art .ground {opacity:.65}
+    .art .pulse {stroke:#ff6b28;stroke-linecap:round;stroke-dasharray:16 700;animation:flow 5s linear infinite}
+    @keyframes flow {to {stroke-dashoffset:-716}}
+    /* Examples */
+    .terminal {--bar:#ff6937;background:#191a1d;color:#f4f4f5;border:1px solid #292a2f;border-radius:16px;overflow:hidden;
+      box-shadow:0 16px 36px -15px #20212335,0 4px 12px #1b19180c}
+    .controls {min-height:58px;background:#222326;border-bottom:1px solid #37383b;padding:0 27px;gap:40px}
+    .dots {display:flex;gap:7px;flex:none}
+    .dots span {height:11px;width:11px;border-radius:50%;background:#ff625c}
+    .dots span:nth-child(2) {background:#ffbf42}
+    .dots span:nth-child(3) {background:#31c951}
+    .tablist {gap:clamp(20px,2.55vw,42px);min-width:0}
+    [role=tab] {color:#b1b3b9;font-size:14px;line-height:1.4;font-weight:550;position:relative;padding:19px 1px;white-space:nowrap}
+    [role=tab]:hover,[role=tab][aria-selected=true] {color:white}
+    [role=tab][aria-selected=true]:after {content:"";height:2px;background:var(--bar);position:absolute;left:0;right:0;bottom:-1px}
+    .terminal button:focus-visible {outline-offset:-2px}
+    .copy {gap:8px;font-size:13px;font-weight:500;color:#d2d4da;margin-left:auto;min-height:36px;padding:0 3px;white-space:nowrap}
+    .copy .i {width:17px;height:17px}
+    .copy:hover,.play:hover {color:white}
+    .copy[data-ok] {color:#72e6b0}
+    .example-body:focus-visible {outline-offset:-4px}
+    .example-body {display:grid;grid-template-columns:1.44fr 1fr;align-items:stretch;gap:34px;padding:30px 36px 32px}
+    .example-code {display:flex;flex-direction:column;gap:15px;font:15px/1.7 var(--mono);min-width:0}
+    .prompt {color:#ff7747;font-weight:650}
+    .cmd {color:#fff;display:flex;gap:13px;font-size:clamp(13px,1.14vw,16px)}
+    .cmd pre {min-width:0;flex:1}
+    .cmd .opt {color:#9dc5fd}
+    .cmd .lit {color:#b0daa1}
+    .cmd .op {color:#ff8b5d}
+    #output {color:#c2c6cf;font-size:14px;line-height:1.55;min-height:6.2em}
+    .demo-desc {color:#aeb0b8;font:13px/1.7 var(--sans);margin-top:auto;text-wrap:pretty}
+    .timeline {border-left:1px solid #36373c;padding-left:36px;min-width:0;align-self:center}
+    .timeline-head {justify-content:space-between;gap:8px;margin-bottom:16px;color:#b2b5bd;font:500 12px var(--sans)}
+    #jobs {font:inherit;color:#e1e1e4;color-scheme:dark;background:#2a2b2f;border:1px solid #424348;border-radius:6px;padding:4px 6px;margin-left:auto;cursor:pointer}
+    .play {gap:6px;padding-left:7px;min-height:30px;color:#e6e7ec;font-size:12px}
+    .play .i {width:13px;height:13px}
+    .tracks {display:grid;gap:12px;font:12px/1.5 var(--mono);color:#bfc1ca;font-variant-numeric:tabular-nums}
+    .lane {display:grid;grid-template-columns:60px 1fr 18px;align-items:center;gap:12px}
+    .lane .i {width:16px;height:16px;stroke-width:2.25;color:#87d69a}
+    .rail {height:12px;background:#303136;border-radius:2px;overflow:hidden;mask-image:repeating-linear-gradient(90deg,black 0 6px,transparent 6px 8px)}
+    .fill {height:100%;background:var(--bar);transform-origin:left}
+    .tracks.running .fill {animation:grow var(--duration) linear var(--delay) both}
+    .tracks.running .i {animation:show .2s calc(var(--duration) + var(--delay)) both}
+    @keyframes grow {from {transform:scaleX(0)}}
+    @keyframes show {from {opacity:0}}
+    .section {padding:92px 0}
+    .section + .section {border-top:1px solid var(--line)}
+    .section h2 {text-wrap:balance}
+    .section-label {color:var(--link);gap:10px;margin-bottom:15px;font:600 12px/1.4 var(--mono);letter-spacing:.12em}
+    .section-label:before {content:"";width:23px;height:2px;background:var(--accent)}
+    .section h2,.dialog-body h2 {font-size:clamp(28px,2.6vw,39px);line-height:1.4;letter-spacing:-.04em}
+    .features {display:grid;grid-template-columns:repeat(3,1fr);margin-top:45px}
+    .feature {padding:0 clamp(20px,3vw,48px)}
+    .feature:first-child {padding-left:0}
+    .feature:last-child {padding-right:0}
+    .feature + .feature {border-left:1px solid var(--line)}
+    .feature > .i {color:var(--accent);width:33px;height:33px;stroke-width:1.55;margin-bottom:18px}
+    h3 {font-size:21px;line-height:1.45;letter-spacing:-.025em}
+    .feature p,.section-text,.dialog-body p {color:var(--body);font-size:15px;line-height:1.95;margin-top:14px}
+    .feature code {color:var(--link)}
+    .two-col {display:grid;grid-template-columns:1fr 1.26fr;gap:9%;align-items:center}
+    .text-link {display:inline-flex;align-items:center;gap:6px;color:var(--link);font-size:14px;font-weight:600;margin-top:22px}
+    .text-link .i {width:16px;height:16px}
+    .text-link:hover {text-decoration:underline;text-underline-offset:5px}
+    .bench {background:var(--surface);padding:28px 30px;border-radius:15px;border:1px solid var(--line)}
+    .switch {display:flex;gap:4px;border-radius:9px;padding:4px;background:var(--faint)}
+    .switch button {flex:1;padding:9px 4px;border-radius:6px;color:var(--muted);font-weight:600;font-size:13px;line-height:1.4}
+    .switch button[aria-pressed=true] {background:var(--surface);color:var(--ink);box-shadow:0 1px 4px #1b1b1b14}
+    .switch button:hover {color:var(--ink)}
+    .bench-result {margin-top:20px;font-size:14px;color:var(--muted)}
+    .metric {gap:14px;margin:14px 0 5px;justify-content:space-between;color:var(--body);font-size:14px}
+    .metric span:last-child {font:500 14px var(--mono)}
+    .measure {height:15px;border-radius:3px;background:var(--faint);overflow:hidden}
+    .measure div {height:100%;background:#888e98;border-radius:3px;transition:width .4s}
+    .measure .fast {background:var(--accent)}
+    .ratio {color:var(--ink);font-size:17px;font-weight:650}
+    .ratio strong {font-size:30px;font-family:var(--mono);color:var(--link);letter-spacing:-.05em}
+    .machine {font-size:12px;color:var(--muted);margin-top:22px;line-height:1.7}
+    .stats {border-block:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:25px;padding:30px 0}
+    .stats dt {font-size:14px;color:var(--body)}
+    .stats dd {font:600 clamp(39px,4vw,56px)/1.2 var(--sans);letter-spacing:-.055em;font-variant-numeric:tabular-nums}
+    .stats div:last-child dd {color:var(--link)}
+    .resources {display:grid;grid-template-columns:1fr 1fr;gap:0 7%;margin-top:32px}
+    .resource {gap:16px;border-bottom:1px solid var(--line);padding:20px 0}
+    .resource .i {color:var(--muted)}
+    .resource b {font-size:16px}
+    .resource small {font:12px var(--mono);color:var(--muted);margin-left:auto}
+    .resource:hover,.resource:hover .i {color:var(--link)}
+    .foot-inner {border-top:1px solid var(--line);gap:24px;padding:30px 0 42px;color:var(--muted);font-size:13px}
+    .foot-inner .brand {font-size:22px;letter-spacing:-1px;color:var(--ink);margin-right:auto}
+    .foot-inner .mark {width:26px}
+    .foot-inner .i {width:16px}
+    dialog {margin:auto;padding:0;width:min(620px,calc(100% - 28px));border:1px solid var(--line);border-radius:18px;
+      max-height:90dvh;background:var(--paper);color:var(--ink);box-shadow:0 20px 80px #12121230}
+    dialog::backdrop {background:#12141777;backdrop-filter:blur(5px)}
+    .dialog-body {padding:32px}
+    .dialog-body h2 {font-size:28px}
+    .dialog-head {justify-content:space-between;gap:6px}
+    .dialog-body h3 {margin-top:23px;font-size:16px}
+    .dialog-body .switch {margin-top:20px}
+    .dialog-body p {font-size:14px}
+    .dialog-body .example {position:relative;margin-top:12px;background:#1a1b1e;color:#f2f3f8;border-radius:10px;padding:16px 46px 16px 16px;font-size:13px;line-height:1.9}
+    .example pre {word-break:normal;line-break:strict}
+    #try span:not(.binary),.cmd .opt {white-space:nowrap}
+    .example .copy {position:absolute;right:12px;top:10px;padding:0 5px}
+    .example .copy span {display:none}
+    .toast {z-index:6;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:8px 18px;background:var(--ink);color:var(--paper);font-size:13px;border-radius:8px;box-shadow:0 3px 10px #0002}
+    .toast:empty {display:none}
+    @media(max-width:1110px) {
+      :root {--gutter:5vw;--header:72px}
+      .hero {min-height:480px;padding:48px 0}
+      .art {width:61%}
+      .example-body {padding:26px;gap:20px}
+      .timeline {padding-left:24px}
+      .controls {gap:28px}
+      .two-col {gap:6%}
+      .section {padding:76px 0}
+    }
+    @media(max-width:900px) {
+      .nav {gap:20px;font-size:13px}
+      .nav-tools {gap:10px}
+      .brand {font-size:25px;gap:7px}
+      .mark {width:31px}
+      h1 {font-size:clamp(77px,10.1vw,90px)}
+      .headline {font-size:clamp(21px,2.7vw,25px)}
+      .lead {font-size:14px}
+      .btn {font-size:14px;min-height:46px;padding:0 16px}
+      .actions {gap:10px}
+      .hero {min-height:445px}
+      .art {width:58%}
+      .example-body {grid-template-columns:1.25fr 1fr;gap:16px}
+      .lane {gap:8px}
+      .timeline {padding-left:18px}
+      .two-col {gap:4%;grid-template-columns:1fr 1.15fr}
+      .bench {padding:20px}
+      .features h3 {font-size:18px}
+      .feature p,.section-text {font-size:14px}
+      .resource small {display:none}
+      .resource .i:last-child {margin-left:auto}
+    }
+    @media(max-width:760px) {
+      :root {--gutter:max(20px,5.6vw);--header:64px}
+      .nav {display:none}
+      .nav.open {display:flex;position:absolute;top:100%;left:0;width:100%;padding:8px var(--gutter) 24px;
+        background:var(--paper);box-shadow:0 16px 18px -18px #0004;align-items:stretch;flex-direction:column;gap:0}
+      .nav a {font-size:15px;line-height:48px;border-top:1px solid var(--line)}
+      .nav a[aria-current]:after {display:none}
+      .menu {display:grid}
+      .nav-github .external,.nav-github span,.divider {display:none}
+      .nav-github {justify-content:center;width:36px;height:36px}
+      .nav-tools {gap:5px}
+      .hero {display:block;text-align:center;padding:41px 0 0}
+      .intro {z-index:auto}
+      .kicker,.actions,.os-list {margin-inline:auto;justify-content:center}
+      .kicker {font-size:12px;gap:8px}
+      .stage {font-size:12px}
+      .version {padding:4px 8px}
+      h1 {font-size:clamp(72px,18vw,102px);margin:11px 0 15px -.04em}
+      .headline {font-size:clamp(20px,5.45vw,28px)}
+      .lead {font-size:clamp(13px,3.35vw,15px);margin-top:11px}
+      .actions {margin-top:21px}
+      .os-list {margin-top:19px;font-size:12px;gap:20px}
+      .platform {gap:5px}
+      .art {position:relative;top:auto;right:auto;transform:none;width:min(100vw,510px);margin:6px calc((100% - min(100vw,510px)) / 2) 4px}
+      .example-body {display:block;padding:22px}
+      .timeline {border-left:0;border-top:1px solid #37383b;margin-top:16px;padding:14px 0 0}
+      .example-code {font-size:14px;gap:12px}
+      .tracks {gap:9px;font-size:11px}
+      .lane {grid-template-columns:54px 1fr 15px}
+      .rail {height:10px}
+      .controls {padding:0 18px;min-height:50px;gap:12px}
+      .controls .copy {min-width:26px;justify-content:center}
+      .controls .copy span,.dots {display:none}
+      .tablist {flex:1;justify-content:space-between;gap:8px}
+      [role=tab] {font-size:13px;padding:16px 0}
+      .section {padding:56px 0}
+      .section-label {margin-bottom:12px}
+      .features,.two-col,.resources {grid-template-columns:1fr}
+      .two-col {gap:26px}
+      .features {margin-top:24px}
+      .feature {padding:24px 0}
+      .feature:last-child {padding-bottom:0}
+      .feature + .feature {border-left:0;border-top:1px solid var(--line)}
+      .feature > .i {float:left;margin:0 13px 0 0;width:25px;height:25px}
+      .feature p {clear:both;margin-top:12px}
+      .resources {margin-top:10px}
+      .resource {padding:16px 0}
+      .stats {padding:22px 0;gap:18px;border-bottom:0}
+      .stats dt {font-size:13px}
+      .foot-inner {gap:16px;font-size:12px}
+      .foot-inner .brand {font-size:20px;gap:6px}
+      .dialog-body {padding:22px}
+    }
+    @media(max-width:500px) {
+      .tab-full {display:none}
+    }
+    @media(max-width:425px) {
+      .btn {font-size:13px;padding:0 14px;gap:7px}
+      .btn .i {width:17px}
+      .actions {gap:9px}
+      .tablist [role=tab] {font-size:12px}
+      .controls {gap:10px;padding:0 13px}
+      .example-body {padding:18px}
+      .headline {white-space:nowrap;font-size:5.25vw}
+      .lead {font-size:max(12px,3.5vw)}
+      .cmd {font-size:13px;gap:9px}
+      .dialog-body h2 {font-size:22px}
+      .foot-inner {gap:11px}
+    }
+    @media(max-width:365px) {
+      .btn {padding:0 10px;font-size:12px}
+      .btn .i {width:15px}
+      .controls {gap:6px;padding:0 10px}
+      .nav-tools {gap:1px}
+      .switch button {font-size:12px}
+      .bench {padding:14px}
+      .foot-inner a:last-child {display:none}
+    }
+    @media(prefers-reduced-motion: reduce) {
+      html {scroll-behavior:auto}
+      .art .pulse {animation:none}
+      *,*::before,*::after {transition:none!important}
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">本文へ移動</a>
+  <svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="logo" viewBox="0 0 38 28"><path d="M0 27 9 1h7L7 27zm11 0 9-26h7l-9 26zm11 0 9-26h7l-9 26z"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="ext" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 2 2 4v15q5-2 10 1 5-3 10-1V4Q17 2 12 6v14"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="13" rx="2.2"/><path d="M15.5 5V4.5A2 2 0 0 0 13.5 2.5h-9a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2H5"/></symbol>
+    <symbol id="done" viewBox="0 0 24 24"><path d="M4 12l5.2 5.3L20 6.7"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="hamburger" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M20.8 14.2A9.2 9.2 0 0 1 9.8 3.1 9.1 9.1 0 1 0 20.8 14.2Z"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M6 3.5v17L20 12Z"/></symbol>
+    <symbol id="git" viewBox="0 0 24 24"><path d="M12 .7A11.55 11.55 0 0 0 8.35 23.2c.57.11.78-.25.78-.55l-.02-2.16c-3.18.68-3.85-1.35-3.85-1.35-.52-1.33-1.27-1.68-1.27-1.68-1.03-.7.08-.7.08-.7 1.14.08 1.74 1.18 1.74 1.18 1.02 1.76 2.67 1.26 3.33.96.1-.74.4-1.25.73-1.54-2.55-.29-5.22-1.28-5.22-5.7 0-1.26.44-2.29 1.18-3.09-.12-.3-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.24 11.24 0 0 1 5.78 0c2.21-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.75.12 3.05 1 1.09 1.18 2.06 1.18 3.09 0 4.43-2.7 5.4-5.25 5.68.43.36.79 1.07.79 2.16l-.01 3.14c0 .3.2.67.79.55A11.55 11.55 0 0 0 12 .7Z"/></symbol>
+    <symbol id="apple" viewBox="0 0 24 24"><path d="M17.2.5c0 2.1-1 3.6-2.1 4.5-.9.8-2.1 1.3-3.4 1.2-.1-1.7.9-3.5 2-4.4C14.8.9 16.1.4 17.2.5ZM20.8 8.2c-4.1 2.4-3.4 8 1 9.6-1.1 2.8-3.1 5.8-5.3 5.8-1.6 0-2.4-1-4.3-1-1.8 0-3 1-4.4 1-2.9 0-6.5-6.2-6.5-11.1 0-5.4 4.5-8 8-6.3 1.5.7 2 .8 3.6.1 2.6-1.2 5.9-.9 7.9 1.9Z"/></symbol>
+    <symbol id="linux" viewBox="0 0 24 24"><path d="M11.8.5C7 .5 7.6 5 7.2 7.6c-.4 2.1-4 5.6-3.7 9.1l-2 3.5c-.5.9 2.2 1.5 3 1.8 1.8.8 4.5 2.5 5.4.4h4.2c1.3 2.2 3.5.6 5.3-.2 3.2-1.5 4-2.3 2-4-.4-.4 0-2.5-1.1-5.1-1.1-2.6-3.1-3.7-3.3-6.7C17 3.2 16.5.5 11.8.5ZM10.1 5c1.2 0 1.2 2.5.2 2.5S9 5 10.1 5Zm3.4 0c1.2 0 1.2 2.5 0 2.5-1.1 0-1.1-2.5 0-2.5Zm-1.7 2.1 2.7 1.3-2.7 1.5-2.6-1.5Zm-2 2.8c1.5 1.6 2.5 1.9 4.3.1 1.9 2.7 4.1 6.3 2.6 9.5-3 1.9-6.9 1.7-9.3-.1C5.7 16.2 8.3 12.2 9.8 9.9Z"/></symbol>
+    <symbol id="windows" viewBox="0 0 24 24"><path d="M1 4.1 10.3 3v8.2H1ZM11.6 2.8 23 1.2v10H11.6ZM1 12.6h9.3v8.5L1 19.8ZM11.6 12.6H23v10.2l-11.4-1.5Z"/></symbol>
+    <symbol id="chip" viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v2m6-2v2M9 20v2m6-2v2M2 9h2m-2 6h2m16-6h2m-2 6h2"/></symbol>
+    <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></symbol>
+    <symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="terminal" viewBox="0 0 24 24"><path d="m5 6 6 6-6 6m8 0h6"/></symbol>
+    <symbol id="file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8L14 2Zm0 0v6h6M8 13h8m-8 4h6"/></symbol>
+    <symbol id="chart" viewBox="0 0 24 24"><path d="M4 3v17h17M9 15v-3m5 3V5m5 10V9"/></symbol>
+  </svg>
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="brand" href="#main" aria-label="rarallel トップ"><svg class="mark" aria-hidden="true"><use href="#logo"/></svg>rarallel</a>
+      <nav id="nav" class="nav" aria-label="メイン">
+        <a href="#examples">使用例</a><a href="#features">機能</a><a href="#performance">ベンチマーク</a><a href="#compatibility">互換性</a>
+      </nav>
+      <div class="nav-tools">
+        <button class="theme icon-btn" type="button" aria-label="ダークモードに切り替え">
+          <svg class="i moon" aria-hidden="true"><use href="#moon"/></svg><svg class="i sun" aria-hidden="true"><use href="#sun"/></svg>
+        </button>
+        <span class="divider"></span>
+        <a class="row nav-github" href="https://github.com/shuichi/rarallel" aria-label="GitHub リポジトリ"><svg class="i solid" aria-hidden="true"><use href="#git"/></svg><span>GitHub</span><svg class="i external" aria-hidden="true"><use href="#ext"/></svg></a>
+        <button type="button" class="menu icon-btn" aria-controls="nav" aria-expanded="false" aria-label="メニュー"><svg class="i" aria-hidden="true"><use href="#hamburger"/></svg></button>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    <div class="hero-shell">
+      <section class="hero wrap" aria-labelledby="title">
+        <div class="intro">
+          <div class="kicker"><span class="version">v0.2.0</span><span class="stage" lang="en">Experimental</span></div>
+          <h1 id="title">rarallel<span class="period" aria-hidden="true"></span></h1>
+          <h2 class="headline">並列処理を、もっとシンプルに。</h2>
+          <p class="lead">GNU Parallel のローカル実行と互換性を目指す、<br>Rust 製の軽量なコマンドラインツールです。</p>
+          <div class="actions row">
+            <a class="btn primary" href="#start" aria-haspopup="dialog">クイックスタート<svg class="i" aria-hidden="true"><use href="#arrow"/></svg></a>
+            <a class="btn secondary" href="#docs"><svg class="i" aria-hidden="true"><use href="#book"/></svg>ドキュメント</a>
+          </div>
+          <div class="os-list" aria-label="対象 OS">
+            <span class="platform"><svg class="i solid" aria-hidden="true"><use href="#apple"/></svg>macOS</span>
+            <span class="platform"><svg class="i solid" aria-hidden="true"><use href="#linux"/></svg>Linux</span>
+            <span class="platform"><svg class="i solid" aria-hidden="true"><use href="#windows"/></svg>Windows</span>
+          </div>
+        </div>
+        <!-- The decks share a single isometric outline. All wiring sits on the base plane. -->
+        <svg class="art" viewBox="0 0 760 560" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <pattern id="grid" width="52" height="28" patternUnits="userSpaceOnUse">
+              <path d="M0 0 52 28M0 28 52 0" fill="none" stroke="var(--grid)" stroke-width=".7"/>
+              <circle cx="26" cy="14" r="1.25" fill="var(--grid)"/>
+            </pattern>
+            <radialGradient id="fade"><stop offset=".36" stop-color="white"/><stop offset=".76" stop-color="white" stop-opacity=".7"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+            <mask id="grid-fade"><ellipse cx="405" cy="296" rx="410" ry="292" fill="url(#fade)"/></mask>
+            <linearGradient id="ceramic" x1=".35" y1=".05" x2=".72" y2=".9">
+              <stop stop-color="#fff"/><stop offset=".46" stop-color="#e0e1e4"/><stop offset=".82" stop-color="#f9f9fa"/><stop offset="1" stop-color="#e4e6e8"/>
+            </linearGradient>
+            <linearGradient id="silver">
+              <stop stop-color="#c1c4c7"/><stop offset=".02" stop-color="#f5f6f7"/><stop offset=".36" stop-color="#e4e5e8"/><stop offset=".46" stop-color="#d3d5d9"/>
+              <stop offset=".5" stop-color="#c5c8cc"/><stop offset=".55" stop-color="#a7abb0"/><stop offset=".95" stop-color="#c4c7cb"/><stop offset=".994" stop-color="#a4a7ad"/><stop offset="1" stop-color="#9c9fa1"/>
+            </linearGradient>
+            <linearGradient id="core">
+              <stop stop-color="#404348"/><stop offset=".05" stop-color="#66676a"/><stop offset=".46" stop-color="#393a3d"/><stop offset=".55" stop-color="#191a1e"/><stop offset="1" stop-color="#515357"/>
+            </linearGradient>
+            <linearGradient id="orange" x1=".05" y1=".2" x2=".89" y2=".68">
+              <stop stop-color="#ffac59"/><stop offset=".28" stop-color="#ff7e35"/><stop offset=".75" stop-color="#ff591b"/><stop offset="1" stop-color="#ff4511"/>
+            </linearGradient>
+            <linearGradient id="amber">
+              <stop stop-color="#fa5712"/><stop offset=".03" stop-color="#ff8e3b"/><stop offset=".18" stop-color="#ff691b"/>
+              <stop offset=".46" stop-color="#ff5611"/><stop offset=".49" stop-color="#ff6819"/><stop offset=".525" stop-color="#e63802"/><stop offset=".6" stop-color="#de3301"/><stop offset=".95" stop-color="#ff4f09"/><stop offset="1" stop-color="#e63000"/>
+            </linearGradient>
+            <linearGradient id="lip" x1=".2" y1=".1" x2=".7" y2=".9">
+              <stop stop-color="#fff" stop-opacity=".45"/><stop offset=".5" stop-color="#ffce90" stop-opacity=".12"/><stop offset="1" stop-color="#ffb060" stop-opacity=".9"/>
+            </linearGradient>
+            <filter id="blur" x="-.4" y="-.5" width="1.8" height="2"><feGaussianBlur stdDeviation="16"/></filter>
+            <filter id="ao" x="-.2" y="-.5" width="1.4" height="2"><feGaussianBlur stdDeviation="5"/></filter>
+            <path id="deck" d="M-194-9-19-103Q0-113 19-103L194-9Q211 0 194 9L19 103Q0 113-19 103L-194 9Q-211 0-194-9Z"/>
+            <path id="edge" d="M-202.5 0Q-202.5 4.5-194 9L-19 103Q0 113 19 103L194 9Q202.5 4.5 202.5 0"/>
+            <path id="rim" d="M-202.5 0V27Q-202.5 31.5-194 36L-19 130Q0 140 19 130L194 36Q202.5 31.5 202.5 27V0Z"/>
+            <g id="ribs" fill="none" stroke-linecap="round" stroke-width="3.5">
+              <path d="M0 0v12M6 0v12M12 0v12M18 0v12M24 0v12M30 0v12M36 0v12M42 0v12M48 0v12M54 0v12M60 0v12M66 0v12M72 0v12M78 0v12M84 0v12M90 0v12M96 0v12M102 0v12"/>
+            </g>
+            <g id="light">
+              <rect x="0" y="1.3" width="13" height="5.2" rx="2.5" fill="#fff" opacity=".85"/>
+              <rect width="13" height="5.2" rx="2.5" fill="#bd5627"/>
+              <rect x="1" y="1.1" width="11" height="3.6" rx="1.8" fill="#ff6a14"/>
+              <rect x="2" y="1.7" width="9" height="1" rx=".5" fill="#ffcf80"/>
+            </g>
+            <g id="module">
+              <use href="#rim" fill="url(#silver)" stroke="#96999f" stroke-width=".6"/>
+              <use href="#deck" fill="url(#ceramic)" stroke="#cecfd1"/>
+              <use href="#edge" fill="none" stroke="#ffffff" stroke-width="1.8"/>
+              <use href="#edge" y="25.5" fill="none" stroke="#80868c" opacity=".35"/>
+              <use href="#edge" y="24.5" fill="none" stroke="#fff" opacity=".44"/>
+              <g transform="matrix(1 .537 0 1 -178 28)">
+                <use href="#light"/><use href="#light" x="19"/><use href="#light" x="38"/>
+                <rect x="122" y="-.4" width="32" height="6" rx="2.5" fill="none" stroke="white" stroke-width="1.4"/>
+                <rect x="122" y="-1.3" width="32" height="6" rx="2.5" fill="#85888c"/>
+                <rect x="123" y="-.7" width="30" height="4.4" rx="2.2" fill="#3a3d40"/>
+              </g>
+              <g transform="matrix(1 -.537 0 1 67 85)">
+                <use href="#ribs" y="1.1" stroke="#f9fafa"/>
+                <use href="#ribs" stroke="#53555a"/>
+                <use href="#ribs" x="-.5" y="-.5" stroke="#383b40" opacity=".75"/>
+              </g>
+              <use href="#deck" transform="translate(0 -12) scale(.963)" filter="url(#ao)" opacity=".4" fill="#272326"/>
+              <g transform="translate(0 -53) scale(.854 1)">
+                <use href="#rim" fill="url(#core)"/>
+                <use href="#deck" fill="#3c3d41"/>
+                <use href="#edge" y="19" fill="none" stroke="#fff" opacity=".25"/>
+                <path d="m-174 34 81 43M40 107l136-73" stroke-width="2.6" stroke="#18191b"/>
+              </g>
+            </g>
+            <g id="cube">
+              <path d="m-11 1 11-6 11 6-11 6Z" fill="#742702" transform="translate(1 3)" opacity=".26" filter="url(#ao)"/>
+              <path d="m-11-13 11 6v13l-11-6Z" fill="#ff6924"/>
+              <path d="m0-7 11-6V0L0 6Z" fill="#e93601"/>
+              <path d="m-11-13 11-6 11 6-11 6Z" fill="#ff9853"/>
+              <path d="m-11-13 11 6 11-6M0-7V6" stroke="#ffc078" fill="none" stroke-width=".8"/>
+            </g>
+            <g id="hole" stroke="currentColor" stroke-width="1.1">
+              <ellipse rx="6" ry="3.3" fill="var(--node)"/>
+              <ellipse rx="2.5" ry="1.35" fill="currentColor" stroke="none"/>
+            </g>
+            <path id="cross" d="M-5 0H5M0-5V5" stroke="currentColor" stroke-width="1.35"/>
+            <path id="wire1" d="m-4 172 111 60h64l90 48"/>
+            <path id="wire2" d="m35 449 113-61h72l59-32"/>
+            <path id="wire3" d="m511 262 92-50v-32l121-65"/>
+            <path id="wire4" d="m478 382 83 45h68l99 53"/>
+            <g id="traces" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round">
+              <use href="#wire1"/><use href="#wire1" y="-13"/><use href="#wire1" y="-26"/>
+              <use href="#wire2"/><use href="#wire2" y="14"/><use href="#wire2" y="28"/>
+              <use href="#wire3"/><use href="#wire3" x="16" y="6"/><use href="#wire3" x="32" y="12"/>
+              <use href="#wire4"/><use href="#wire4" y="-13"/><use href="#wire4" y="-26"/>
+              <path d="m76 352 97-52h43l51-28m-73 31-51-27H97l-53-29M125 119l58 31v39l60 33M240 77v46l69 37M318 88l-52-28M455 135V76l72-39m34 251 66 35h46l108 58m-219-82 63 34v31l93 50M530 339l67-36v-27l76-41m-167 4 40-22v-96l112-60M332 389 228 445v36l-88 47m221-102-98 53v20l-51 28m224-84 119 64h77M390 410v64l99 53"/>
+            </g>
+          </defs>
+          <g class="board">
+            <g mask="url(#grid-fade)">
+              <path fill="url(#grid)" opacity=".34" d="M0 0h800v585H0Z"/>
+              <use href="#traces" opacity=".79"/>
+              <g fill="none" stroke="#ff8147" stroke-width="1.55" opacity=".97">
+                <path d="M108 219H171L261 267M113 421l35-19h72l59-32m232-108 92-50v-32l64-34m-189 223 83 45h68l66 35"/>
+                <path class="pulse" d="M4 176 107 232h64l90 48m200 67 100 54h68l99 53"/>
+                <path class="pulse" style="animation-delay:-2.5s" d="m35 449 113-61h72l59-32m248-88 92-50v-32l121-65"/>
+              </g>
+            </g>
+            <g color="var(--wire)">
+              <use href="#hole" x="125" y="119"/><use href="#hole" x="76" y="352"/>
+              <use href="#hole" x="673" y="235"/><use href="#hole" x="390" y="474"/>
+              <use href="#hole" x="240" y="77"/><use href="#hole" x="625" y="364"/>
+              <use href="#cross" x="96" y="304"/><use href="#cross" x="158" y="462"/>
+              <use href="#cross" x="556" y="90"/><use href="#cross" x="666" y="378"/>
+              <use href="#cross" x="511" y="486"/><use href="#cross" x="197" y="99"/>
+            </g>
+            <g color="#fb6926">
+              <use href="#hole" x="108" y="219"/><use href="#hole" x="603" y="180"/>
+              <use href="#hole" x="629" y="414"/><use href="#hole" x="220" y="402"/>
+            </g>
+            <use href="#cube" transform="translate(150 388) scale(1.15)"/>
+            <use href="#cube" transform="translate(635 200) scale(1.18)"/>
+            <use href="#cube" transform="translate(594 401) scale(.84)"/>
+          </g>
+          <g transform="translate(382 161)">
+            <g class="ground">
+              <use href="#deck" transform="translate(12 230) scale(1.1 1.08)" fill="#252332" filter="url(#blur)" opacity=".13"/>
+              <use href="#deck" transform="translate(3 223)" fill="#262325" filter="url(#ao)" opacity=".22"/>
+              <use href="#deck" transform="translate(0 218) scale(.93)" fill="#36373c"/>
+            </g>
+            <use href="#module" y="181"/>
+            <use href="#module" y="121"/>
+            <use href="#module" y="61"/>
+            <use href="#deck" transform="translate(0 48) scale(1 .98)" fill="#ff580f" opacity=".27" filter="url(#ao)"/>
+            <use href="#rim" transform="translate(0 9)" fill="#c43809"/>
+            <use href="#rim" transform="translate(0 6)" fill="url(#amber)"/>
+            <use href="#rim" fill="url(#amber)"/>
+            <use href="#edge" y="33" fill="none" stroke="#ffb060" stroke-width="1.3"/>
+            <use href="#edge" y="26" fill="none" stroke="#ff9e54" stroke-width=".8"/>
+            <use href="#edge" y="24.8" fill="none" stroke="#bd3904" stroke-width="1" opacity=".48"/>
+            <use href="#deck" fill="url(#orange)" stroke="#ff7526"/>
+            <use href="#deck" transform="scale(.982 .978)" stroke="url(#lip)" stroke-width="2" fill="none"/>
+            <use href="#edge" fill="none" stroke="#ffd58e" stroke-width="1.7"/>
+            <g transform="matrix(1 .537 -1 .537 0 -2)">
+              <use href="#logo" x="-61" y="-42" width="126" height="93" fill="#c73504" opacity=".58"/>
+              <use href="#logo" x="-63" y="-44" width="126" height="93" fill="#ffdfc9"/>
+              <use href="#logo" x="-64" y="-45" width="126" height="93" fill="#fffaf4"/>
+            </g>
+          </g>
+        </svg>
+      </section>
+    </div>
+    <section id="examples" class="wrap terminal" aria-label="コマンド使用例">
+      <div class="controls">
+        <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="tablist" role="tablist" aria-label="使用例の種類">
+          <button id="basic" role="tab" aria-selected="true" aria-controls="example">基本<span class="tab-full">の並列実行</span></button>
+          <button id="csv" role="tab" aria-selected="false" aria-controls="example" tabindex="-1">CSV 処理</button>
+          <button id="gpu" role="tab" aria-selected="false" aria-controls="example" tabindex="-1">GPU<span class="tab-full"> 割り当て</span></button>
+          <button id="resume" role="tab" aria-selected="false" aria-controls="example" tabindex="-1">ログと再開</button>
+        </div>
+        <button class="copy" data-copy="command" aria-label="コマンドをコピー"><svg class="i" aria-hidden="true"><use href="#copy"/></svg><span>コピー</span></button>
+      </div>
+      <div class="example-body" id="example" role="tabpanel" aria-labelledby="basic" tabindex="0">
+        <div class="example-code">
+          <div class="cmd"><span class="prompt" aria-hidden="true">$</span><pre id="command">rarallel -j4 -k echo '{}' ::: alpha beta gamma delta</pre></div>
+          <pre id="output" aria-label="出力例">alpha
+beta
+gamma
+delta</pre>
+          <p id="description" class="demo-desc">-j4 で最大 4 件を同時に実行。-k で入力順に出力します。</p>
+        </div>
+        <div class="timeline">
+          <div class="timeline-head row">
+            <span id="diagram-label">実行イメージ</span>
+            <select id="jobs" aria-label="最大並列数">
+              <option value="1">1 並列</option>
+              <option value="2">2 並列</option>
+              <option value="4" selected>4 並列</option>
+            </select>
+            <button class="play row" aria-label="実行イメージを再生"><svg class="i solid" aria-hidden="true"><use href="#play"/></svg>再生</button>
+          </div>
+          <div class="tracks" aria-hidden="true"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section wrap">
+      <div class="section-label" lang="en">FEATURES</div>
+      <h2>並列ジョブを管理する機能</h2>
+      <div class="features">
+        <article class="feature">
+          <svg class="i" aria-hidden="true"><use href="#layers"/></svg>
+          <h3>大きな入力を分割</h3>
+          <p><code>--pipe</code> で入力をレコードの境界で分け、複数のジョブに配信。まとめて出力するデータがメモリ予算を超えると、一時ファイルに退避します。</p>
+        </article>
+        <article class="feature">
+          <svg class="i" aria-hidden="true"><use href="#chip"/></svg>
+          <h3>GPU やポートを割り当て</h3>
+          <p><code>--pool gpu=0,1</code> でプールを作ると、各ジョブは <code>{@gpu}</code> で番号を取得できます。ジョブが終わると番号をプールに戻し、同じ実行内で再利用します。</p>
+        </article>
+        <article class="feature">
+          <svg class="i" aria-hidden="true"><use href="#sliders"/></svg>
+          <h3>進捗を確認して再開</h3>
+          <p><code>--tui</code> で実行中のジョブや失敗を確認。TSV、JSONL、SQLite にログを残し、<code>--resume-failed</code> で失敗・未実行のジョブだけを再実行できます。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section wrap two-col" id="performance">
+      <div>
+        <div class="section-label" lang="en">BENCHMARKS</div>
+        <h2>処理ごとの実行時間を比較</h2>
+        <p class="section-text">GNU Parallel 20261222 と rarallel で、同じ処理にかかった時間を比べました。起動にかかる時間の影響が大きい短いジョブが中心です。結果は処理内容や環境によって変わります。</p>
+        <a class="text-link" href="https://github.com/shuichi/rarallel/blob/main/docs/benchmarks.md">計測条件と再現手順<svg class="i" aria-hidden="true"><use href="#ext"/></svg></a>
+      </div>
+      <figure class="bench" aria-label="実行時間">
+        <div class="switch" role="group" aria-label="比較する処理">
+          <button data-bench="0" aria-pressed="false">単発起動</button>
+          <button data-bench="1" aria-pressed="true">1,000 ジョブ</button>
+          <button data-bench="2" aria-pressed="false">パイプ処理</button>
+        </div>
+        <div class="bench-result" aria-live="polite" aria-atomic="true">
+          <div class="ratio">実行時間の比　<strong id="multiple">3.9</strong> 倍</div>
+          <p id="workload">1,000 行を 4 並列で処理</p>
+          <div class="metric"><b>rarallel</b><span id="rust-ms">908.23 ms</span></div>
+          <div class="measure"><div class="fast" style="width:25.75%"></div></div>
+          <div class="metric"><b>GNU Parallel</b><span id="gnu-ms">3,526.74 ms</span></div>
+          <div class="measure"><div></div></div>
+        </div>
+        <figcaption class="machine">macOS（Apple Silicon）・リリースビルド・初回を除く 3 回の中央値。比率は GNU Parallel の所要時間を rarallel の所要時間で割った値です。</figcaption>
+      </figure>
+    </section>
+
+    <section class="section wrap two-col" id="compatibility">
+      <div>
+        <div class="section-label" lang="en">COMPATIBILITY</div>
+        <h2>GNU Parallel との互換性</h2>
+        <p class="section-text">ローカル実行を対象に、両方のツールで標準出力・標準エラー・終了状態を照合しました。SSH 分散や任意の Perl 式は対象外です。移行前に互換表でオプションの制約をご確認ください。</p>
+        <a class="text-link" href="https://github.com/shuichi/rarallel/blob/main/docs/compatibility.md">157 項目の互換表を見る<svg class="i" aria-hidden="true"><use href="#ext"/></svg></a>
+      </div>
+      <div>
+        <dl class="stats">
+          <div><dt>自動差分試験</dt><dd>12,000</dd></div>
+          <div><dt>完全一致</dt><dd>11,975</dd></div>
+          <div><dt>意図的な差異</dt><dd>25</dd></div>
+          <div><dt>予期しない差異</dt><dd>0</dd></div>
+        </dl>
+        <p class="machine">macOS で rarallel 0.1.0 と GNU Parallel 20261222 を比較。25 件の差異はすべて日本語 CSV のドライランで GNU 版の Perl が出す警告です。</p>
+      </div>
+    </section>
+
+    <section class="section wrap" id="docs">
+      <div class="section-label" lang="en">DOCUMENTATION</div>
+      <h2>ドキュメント</h2>
+      <div class="resources">
+        <a class="resource" href="https://github.com/shuichi/rarallel/blob/main/README.md"><svg class="i" aria-hidden="true"><use href="#book"/></svg><b>使い方と実行例</b><small>README.md</small><svg class="i" aria-hidden="true"><use href="#ext"/></svg></a>
+        <a class="resource" href="https://github.com/shuichi/rarallel/blob/main/SPEC.md"><svg class="i" aria-hidden="true"><use href="#file"/></svg><b>外部仕様</b><small>SPEC.md</small><svg class="i" aria-hidden="true"><use href="#ext"/></svg></a>
+        <a class="resource" href="https://github.com/shuichi/rarallel/blob/main/docs/compatibility.md"><svg class="i" aria-hidden="true"><use href="#sliders"/></svg><b>オプション互換表</b><small>compatibility.md</small><svg class="i" aria-hidden="true"><use href="#ext"/></svg></a>
+        <a class="resource" href="https://github.com/shuichi/rarallel/blob/main/docs/architecture.md"><svg class="i" aria-hidden="true"><use href="#layers"/></svg><b>実行モデル</b><small>architecture.md</small><svg class="i" aria-hidden="true"><use href="#ext"/></svg></a>
+        <a class="resource" href="https://github.com/shuichi/rarallel/blob/main/docs/benchmarks.md"><svg class="i" aria-hidden="true"><use href="#chart"/></svg><b>性能測定</b><small>benchmarks.md</small><svg class="i" aria-hidden="true"><use href="#ext"/></svg></a>
+        <a class="resource" href="https://github.com/shuichi/rarallel/blob/main/docs/validation.md"><svg class="i" aria-hidden="true"><use href="#done"/></svg><b>検証記録</b><small>validation.md</small><svg class="i" aria-hidden="true"><use href="#ext"/></svg></a>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap foot-inner">
+    <a class="brand" href="#main" aria-label="rarallel トップ"><svg class="mark" aria-hidden="true"><use href="#logo"/></svg>rarallel</a>
+    <a href="https://github.com/shuichi/rarallel/blob/main/LICENSE">GPL-3.0</a>
+    <a href="https://github.com/shuichi/rarallel">GitHub</a>
+    <a href="#main" aria-label="ページ上部へ戻る" class="icon-btn"><svg class="i" style="transform:rotate(-90deg)" aria-hidden="true"><use href="#arrow"/></svg></a>
+  </footer>
+
+  <dialog aria-labelledby="start-title" id="start">
+    <div class="dialog-body">
+      <div class="dialog-head row">
+        <h2 id="start-title">クイックスタート</h2>
+        <button class="icon-btn" id="dismiss" aria-label="閉じる" autofocus><svg class="i" aria-hidden="true"><use href="#close"/></svg></button>
+      </div>
+      <p>Git、Rust 1.101.0、SQLite のビルド用 C コンパイラを用意してください。GNU Parallel と Perl は実行時に不要です。</p>
+      <div class="switch" role="group" aria-label="実行環境">
+        <button data-env="posix" aria-pressed="true">macOS / Linux</button>
+        <button data-env="windows" aria-pressed="false">Windows (PowerShell)</button>
+      </div>
+      <h3>1. ソースからビルド</h3>
+      <div class="example">
+        <pre id="build">git clone https://github.com/shuichi/rarallel.git
+cd rarallel
+cargo build --locked --release</pre>
+        <button class="copy" data-copy="build" aria-label="ビルド手順をコピー"><svg class="i" aria-hidden="true"><use href="#copy"/></svg><span>コピー</span></button>
+      </div>
+      <h3>2. 最初のジョブを実行</h3>
+      <div class="example">
+        <pre id="try"><span class="binary"></span> <span>--version</span>
+<span class="binary"></span> <span>-j2</span> <span>-k</span> echo '{}' ::: alpha beta gamma</pre>
+        <button class="copy" data-copy="try" aria-label="実行手順をコピー"><svg class="i" aria-hidden="true"><use href="#copy"/></svg><span>コピー</span></button>
+      </div>
+      <p>最大 2 件のジョブを同時に実行し、<code>alpha</code>、<code>beta</code>、<code>gamma</code> を入力順に出力します。</p>
+      <p id="platform-note"></p>
+      <p>ページ内の使用例では、<code>rarallel</code> を上の実行ファイルのパスに置き換えてください。PATH に登録済みの場合はそのまま使えます。</p>
+      <a class="text-link" href="https://github.com/shuichi/rarallel/blob/main/README.md">README で詳しく見る<svg class="i" aria-hidden="true"><use href="#ext"/></svg></a>
+      <div class="toast" role="status"></div>
+    </div>
+  </dialog>
+  <div class="toast" role="status"></div>
+  <script>
+    'use strict';
+    const $ = selector => document.querySelector(selector);
+    const all = selector => [...document.querySelectorAll(selector)];
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const root = document.documentElement;
+
+    // Theme and navigation
+    function setTheme(theme) {
+      const dark = theme === 'dark';
+      root.dataset.theme = dark ? 'dark' : 'light';
+      $('.theme').setAttribute('aria-label', dark ? 'ライトモードに切り替え' : 'ダークモードに切り替え');
+      $('meta[name="theme-color"]').content = dark ? '#141516' : '#fafaf8';
+    }
+    setTheme(root.dataset.theme);
+    $('.theme').onclick = () => {
+      setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
+      try { localStorage.setItem('rarallel-theme', root.dataset.theme) } catch {}
+    };
+
+    const menu = $('.menu');
+    const nav = $('#nav');
+    function openMenu(open) {
+      nav.classList.toggle('open', open);
+      menu.setAttribute('aria-expanded', String(open));
+      menu.querySelector('use').setAttribute('href', open ? '#close' : '#hamburger');
+    }
+    menu.onclick = () => {
+      const opening = !nav.classList.contains('open');
+      openMenu(opening);
+      if (opening) nav.querySelector('a').focus({preventScroll:true});
+    };
+    document.addEventListener('click', e => {
+      if (!menu.contains(e.target) && nav.classList.contains('open')) openMenu(false);
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && nav.classList.contains('open')) {
+        openMenu(false);
+        menu.focus();
+      }
+    });
+    document.addEventListener('focusin', e => {
+      if (nav.classList.contains('open') && !e.target.closest('.top')) openMenu(false);
+    });
+    matchMedia('(max-width:760px)').addEventListener('change', () => openMenu(false));
+    const sections = all('main section[id]');
+    const links = all('#nav a');
+    function markSection() {
+      const atEnd = window.innerHeight + window.scrollY >= root.scrollHeight - 2;
+      const current = atEnd ? sections.at(-1) : sections.filter(el => el.getBoundingClientRect().top <= 140).pop();
+      links.forEach(link => {
+        if (current && link.hash === '#' + current.id) link.setAttribute('aria-current','location');
+        else link.removeAttribute('aria-current');
+      });
+    }
+    window.addEventListener('scroll', markSection, {passive:true});
+    markSection();
+
+    // The command, sample output and simulated schedule always refer to the same example.
+    const examples = {
+      basic: {
+        command: "rarallel -j4 -k echo '{}' ::: alpha beta gamma delta",
+        output: "alpha\nbeta\ngamma\ndelta",
+        note: n => (n === 1 ? '-j1 で 1 件ずつ実行。' : '-j' + n + ' で最大 ' + n + ' 件を同時に実行。') + '-k で入力順に出力します。'
+      },
+      csv: {
+        command: "printf 'id,name\\n1,Alice\\n2,Bob\\n3,Cara\\n4,Dan\\n' |\n  rarallel -j4 -k --csv --header : echo '{id} {name}'",
+        output: "1 Alice\n2 Bob\n3 Cara\n4 Dan",
+        note: () => "先頭行をヘッダーとして読み、列名で値を取り出します。POSIX シェル向けの例です。"
+      },
+      gpu: {
+        command: "rarallel -j2 -k --pool gpu=0,1 --dry-run \\\n  'CUDA_VISIBLE_DEVICES={@gpu} python train.py --seed {}' ::: 1 2",
+        output: "CUDA_VISIBLE_DEVICES=0 python train.py --seed 1\nCUDA_VISIBLE_DEVICES=1 python train.py --seed 2",
+        note: () => "POSIX シェルで GPU 番号を割り当てる例です。--dry-run でコマンドだけを表示し、学習は開始しません。"
+      },
+      resume: {
+        command: "rarallel -j4 -k --joblog jobs.tsv echo '{}' ::: a b c d\nrarallel -j4 -k --joblog jobs.tsv --resume-failed echo '{}' ::: a b c d",
+        output: "a\nb\nc\nd",
+        note: () => "1 行目で jobs.tsv を作成・上書きします。全件成功した場合、2 行目では実行するジョブが残りません。"
+      }
+    };
+    const tabs = all('[role=tab]');
+    const jobs = $('#jobs');
+    const tracks = $('.tracks');
+    let activeTab = tabs[0];
+    function renderCommand(text) {
+      const command = $('#command');
+      command.replaceChildren();
+      for (const token of text.split(/('[^']*'|--?[a-z][\w-]*|:::|\|)/g)) {
+        const span = document.createElement('span');
+        span.className = token.startsWith("'") ? 'lit' : token.startsWith('-') ? 'opt' : [':::','|'].includes(token) ? 'op' : '';
+        span.textContent = token;
+        command.append(span);
+      }
+    }
+    function play() {
+      tracks.classList.remove('running');
+      void tracks.offsetWidth;
+      tracks.classList.add('running');
+    }
+    function diagram(slots, gpu) {
+      tracks.classList.remove('running');
+      // Illustrative durations only. Assign the next job to the first free slot.
+      const free = Array(slots).fill(0);
+      const tasks = (gpu ? [72,94] : [84,58,93,70]).map((duration, i) => {
+        const start = Math.min(...free);
+        const lane = free.indexOf(start);
+        free[lane] += duration;
+        return {start, duration, label:gpu ? 'GPU 0' + i : 'Job 0' + (i+1)};
+      });
+      const scale = 1 / Math.max(100, ...free);
+      tracks.replaceChildren();
+      for (const t of tasks) {
+        const row = document.createElement('div');
+        row.className = 'lane';
+        row.style.setProperty('--duration', t.duration*scale*2.1 + 's');
+        row.style.setProperty('--delay', t.start*scale*2.1 + 's');
+        row.innerHTML = '<span></span><div class="rail"><div class="fill"></div></div><svg class="i"><use href="#done"/></svg>';
+        row.firstChild.textContent = t.label;
+        const fill = row.querySelector('.fill');
+        fill.style.marginLeft = t.start*scale*100 + '%';
+        fill.style.width = t.duration*scale*100 + '%';
+        tracks.append(row);
+      }
+    }
+    function renderExample(tab, animate = true) {
+      activeTab = tab;
+      for (const entry of tabs) {
+        entry.tabIndex = entry === tab ? 0 : -1;
+        entry.setAttribute('aria-selected', String(entry === tab));
+      }
+      const item = examples[tab.id];
+      const gpu = tab.id === 'gpu';
+      jobs.hidden = gpu;
+      const n = gpu ? 2 : Number(jobs.value);
+      $('#example').setAttribute('aria-labelledby',tab.id);
+      renderCommand(item.command.replaceAll('-j4', '-j' + n));
+      $('#description').textContent = item.note(n);
+      $('#output').textContent = item.output;
+      $('#diagram-label').textContent = gpu ? '割り当てイメージ' : tab.id === 'resume' ? '初回の実行イメージ' : '実行イメージ';
+      diagram(n,gpu);
+      resetCopy($('.controls .copy'));
+      if (animate && !reduced.matches) play();
+    }
+    tabs.forEach((tab,i) => {
+      tab.onclick = () => renderExample(tab);
+      tab.onkeydown = event => {
+        const index = {ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:tabs.length-1}[event.key];
+        if (index === undefined) return;
+        event.preventDefault();
+        const next = tabs[(index+tabs.length)%tabs.length];
+        next.focus();
+        renderExample(next);
+      };
+    });
+    jobs.onchange = () => renderExample(activeTab);
+    $('.play').onclick = play;
+
+    function switches(selector, update) {
+      const buttons = all(selector);
+      buttons.forEach(button => button.onclick = () => {
+        for (const b of buttons) b.setAttribute('aria-pressed',String(b === button));
+        update(button.dataset);
+      });
+    }
+    // Median times in milliseconds from docs/benchmarks.md, GNU then rarallel.
+    const measurements = [
+      ['-j1 true ::: x を 1 回実行', 101.71, 8.85],
+      ['1,000 行を 4 並列で処理（-j4 true）', 3526.74, 908.23],
+      ['16 MiB を 4 並列で転送（--pipe --block 1M cat）', 399.42, 90.34]
+    ];
+    function showBench({bench}) {
+      const [work,gnu,rust] = measurements[bench];
+      const ms = n => n.toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2}) + ' ms';
+      $('#multiple').textContent = (gnu/rust).toFixed(1);
+      $('#workload').textContent = work;
+      $('#rust-ms').textContent = ms(rust);
+      $('#gnu-ms').textContent = ms(gnu);
+      $('.fast').style.width = rust/gnu*100 + '%';
+    }
+    switches('[data-bench]',showBench);
+    showBench({bench:1});
+
+    // The quick start has its own hash so it can be linked to directly.
+    const dialog = $('#start');
+    function showCommands({env}) {
+      const windows = env === 'windows';
+      const binary = windows ? '.\\target\\release\\rarallel.exe' : './target/release/rarallel';
+      all('#try .binary').forEach(node => node.textContent = binary);
+      $('#platform-note').textContent = windows ?
+        'Windows ARM64 ネイティブ版で動作確認済みです。Windows x64 の実機検証は未実施です。' :
+        'Apple Silicon 搭載の macOS で実行試験済みです。Linux x64 と WSL の実機検証は未実施です。';
+      resetCopy($('[data-copy="try"]'));
+    }
+    switches('[data-env]',showCommands);
+    function route() {
+      if (location.hash === '#start') {
+        if (!dialog.open) dialog.showModal();
+      } else if (dialog.open) dialog.close();
+    }
+    $('a[href="#start"]').onclick = event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      history.pushState({quickstart:true},'', '#start');
+      route();
+    };
+    $('#dismiss').onclick = () => dialog.close();
+    dialog.onclick = e => {
+      if (e.target === dialog) dialog.close();
+    };
+    dialog.onclose = () => {
+      if (location.hash !== '#start') return;
+      if (history.state?.quickstart) history.back();
+      else history.replaceState(null,'', location.pathname + location.search);
+    };
+    window.addEventListener('hashchange', route);
+
+    // Also support local files and browsers without the asynchronous Clipboard API.
+    const timers = new WeakMap();
+    function resetCopy(button) {
+      clearTimeout(timers.get(button));
+      button.removeAttribute('data-ok');
+      button.querySelector('use').setAttribute('href','#copy');
+      button.querySelector('span').textContent = 'コピー';
+    }
+    async function copyExample(button) {
+      const source = document.getElementById(button.dataset.copy);
+      const toast = dialog.open ? dialog.querySelector('.toast') : $('body > .toast');
+      let ok = false;
+      try {
+        await navigator.clipboard.writeText(source.textContent);
+        ok = true;
+      } catch {
+        const field = document.createElement('textarea');
+        field.value = source.textContent;
+        field.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+        (dialog.open ? dialog : document.body).append(field);
+        field.select();
+        try { ok = document.execCommand('copy') } catch {}
+        field.remove();
+        button.focus({preventScroll:true});
+      }
+      clearTimeout(timers.get(toast));
+      if (ok) {
+        resetCopy(button);
+        button.dataset.ok = '';
+        button.querySelector('use').setAttribute('href','#done');
+        button.querySelector('span').textContent = 'コピー済み';
+        timers.set(button,setTimeout(() => resetCopy(button),1800));
+        toast.textContent = 'コピーしました';
+      } else {
+        const range = document.createRange();
+        range.selectNodeContents(source);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        toast.textContent = '選択したコマンドを手動でコピーしてください';
+      }
+      timers.set(toast,setTimeout(() => { toast.textContent = '' },2200));
+    }
+    all('[data-copy]').forEach(button => button.onclick = () => copyExample(button));
+    renderExample(activeTab,false);
+    const windows = /^Win/i.test(navigator.userAgentData?.platform || navigator.platform);
+    $(windows ? '[data-env="windows"]' : '[data-env="posix"]').click();
+    route();
+  </script>
+</body>
+</html>
