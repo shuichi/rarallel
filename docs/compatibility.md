@@ -23,8 +23,8 @@
 | 対応 | `--basenamereplace` `--bnr` |  |  |
 | 対応 | `--bg` | あり | セマフォの背景実行は Unix のみ |
 | 制限付き対応 | `--bin` | あり | --pipe の固定ワーカーに数値キーで振り分け。列名・列番号のみ。動的並列数・再試行は不可 |
-| 対応 | `--block-size` `--blocksize` `--block` | あり |  |
-| 制限付き対応 | `--block-timeout` `--blocktimeout` `--bt` | あり | 1 秒以上の時間指定で小数秒を切り捨て。計算式は不可。通常の --pipe 以外では値を検査するだけ |
+| 対応 | `--block-size` `--blocksize` `--block` | あり | 負の整数はスロット当たりの目標分割数。通常の --pipe では全長を求めるため入力を最後まで一時保存 |
+| 制限付き対応 | `--block-timeout` `--blocktimeout` `--bt` | あり | 通常の --pipe で 1 秒以上の時間を指定。小数秒は切り捨て。計算式は不可。負の --block、--tee、--bin、--shard、--pipe-part では値の検査のみ |
 | 対応 | `--cat` | あり |  |
 | 意図的差異 | `--cleanup` | あり | --template なしは警告して続行。新規作成した同一の通常ファイルだけを削除。既存ファイルへの上書きを拒否 |
 | 制限付き対応 | `--col-sep` `--colsep` `-C` | あり | バイト単位で捕捉列と一部の先読み・後読み・後方参照に対応。Perl 固有の分岐リセット等は対象外 |
@@ -38,7 +38,7 @@
 | 対応 | `--ctag-string` `--ctagstring` | あり |  |
 | 意図的差異 | `--debug` `-D` |  | init, run, autojobs, limit, all。内部診断の内容は異なる |
 | 対応 | `--delay` |  |  |
-| 対応 | `--delimiter` `-d` |  |  |
+| 対応 | `--delimiter` `-d` | あり |  |
 | 対応 | `--dirnamereplace` `--dnr` |  |  |
 | 対応 | `--dry-run` `--dryrun` `--dr` | あり |  |
 | OS 制約 | `--embed` | あり | POSIX 用の自己展開する parallel 関数。env_parallel と parset は含まない |
@@ -46,7 +46,7 @@
 | 対応 | `--eof` `-e` |  |  |
 | 意図的差異 | `--eta` | あり | 標準エラーに残件数・残り時間・平均時間を表示。推定方法と丸めは独自 |
 | 対応 | `--extensionreplace` `--er` |  |  |
-| 制限付き対応 | `--fast` | あり | POSIX シェル専用。タグ・TSV ログ併用時は個別実行。--timeout、--results、プール等との併用不可 |
+| 制限付き対応 | `--fast` | あり | POSIX シェル専用。タグ・TSV ログ・対話確認の併用時は個別実行。--timeout、--results、プール等との併用不可 |
 | 対応 | `--fg` | あり |  |
 | 対応 | `--fifo` | あり | Unix のみ |
 | 対象外 | `--filter-hosts` `--filterhosts` `--filter-host` |  |  |
@@ -57,7 +57,7 @@
 | 対応 | `--header` | あり |  |
 | 対応 | `--help` `-h` |  |  |
 | 対象外 | `--hgrp` `--hostgrp` `--hostgroup` `--hostgroups` |  |  |
-| 意図的差異 | `--interactive` `-p` | あり | 制御端末で確認。端末がなければエラー、回答なしの EOF は拒否。背景セマフォと併用不可 |
+| 意図的差異 | `--interactive` `-p` | あり | 制御端末で確認。端末がなければエラー、回答なしの EOF は拒否。見送ったジョブの個別結果は保存しない。背景セマフォと併用不可 |
 | 対応 | `--joblog` `--jl` | あり | TSV 末尾の完全な行に改行がなければ、追記時に改行を補う |
 | 対応 | `--keep-order` `--keeporder` `-k` | あり |  |
 | 意図的差異 | `--latest-line` `--latestline` `--ll` | あり | 非端末では各ジョブの最終表示を 1 回だけ出力。表示幅、更新時刻、両ストリームの読取順に差がある |
@@ -107,11 +107,11 @@
 | 制限付き対応 | `--regexp` `--regex` | あり | レコード境界には Rust regex を使用。先読み・後読み・後方参照は不可。探索バッファは約 8 MiB |
 | 対応 | `--remove-rec-sep` `--removerecsep` `--rrs` | あり | 通常の --pipe では空になったブロックも連番と引数を消費。--round-robin の配分に差異あり |
 | 対応 | `--replace` `-i` |  |  |
-| 意図的差異 | `--results` `--result` `--res` | あり | 表形式は 0 件でも初期化。ドライランでは非表形式の既存結果を保持。JSON 再開時の内部エラーは再現しない。Windows の自動生成名は予約名をエスケープ |
+| 意図的差異 | `--results` `--result` `--res` | あり | 表形式は 0 件でも初期化。ドライランでは非表形式の既存結果を保持。ディレクトリ形式で引数のないパイプ入力は連番別に保存。JSON 再開時の内部エラーは再現しない。Windows の自動生成名は予約名をエスケープ |
 | 対応 | `--resume` | あり |  |
 | 対応 | `--resume-failed` `--resumefailed` | あり |  |
 | 制限付き対応 | `--retries` | あり | 固定回数・置換式。前後の ASCII 空白を許容。0 は無制限、非数値は実行前に拒否 |
-| 対応 | `--retry-failed` `--retryfailed` | あり |  |
+| 対応 | `--retry-failed` `--retryfailed` | あり | 複数のログを併用する場合、失敗コマンドや照合値が食い違えば追記前に停止 |
 | 対象外 | `--return` |  |  |
 | 対応 | `--round-robin` `--roundrobin` `--round` | あり |  |
 | 対象外 | `--rpl` |  |  |
@@ -120,12 +120,12 @@
 | 対応 | `--semaphore-name` `--semaphorename` `--id` | あり |  |
 | 対応 | `--semaphore-timeout` `--semaphoretimeout` `--st` | あり |  |
 | 対応 | `--seqreplace` | あり |  |
-| 制限付き対応 | `--shard` | あり | --pipe の固定ワーカー。列名・列番号のみ。同一実行中は同じキーを同じワーカーへ送る。割当番号は不定。再試行は不可 |
+| 制限付き対応 | `--shard` | あり | --pipe の固定ワーカー。列名・列番号のみ。同一実行中は同じキーを同じワーカーへ送る。割当番号は不定のため、連番による再開は 255。再試行も不可 |
 | 意図的差異 | `--shebang` `--hashbang` | あり | 先頭でのみ解釈。ひとまとまりの引数を分割するが環境変数やコマンドは再展開しない。--shebang-wrap は対象外 |
 | 対応 | `--shell-completion` `--shellcompletion` | あり | Bash、Zsh、PowerShell（pwsh）。auto は選択したシェル名から判定。候補は rarallel 用 |
 | 対応 | `--shell-quote` `--shellquote` `--shell_quote` | あり |  |
 | OS 制約 | `--show-limits` `--showlimits` | あり | OS と環境に依存。Windows はシェルと起動引数を考慮した概算 |
-| 対応 | `--shuf` | あり |  |
+| 対応 | `--shuf` | あり | 実行ごとに入力順が変わるため、--resume・--resume-failed・--resume-verified との併用は 255 |
 | 対応 | `--silent` | あり | 指定順にかかわらず -v のコマンド表示を抑制。-t / --verbose と --dry-run の出力は維持 |
 | 対応 | `--skip-first-line` `--skipfirstline` | あり |  |
 | 対応 | `--slotreplace` |  |  |
@@ -138,7 +138,7 @@
 | 意図的差異 | `--sshlogin` `-S` | あり | ローカル指定の -S : のみ |
 | 対応 | `--tag` | あり |  |
 | 対応 | `--tag-string` `--tagstring` | あり | 空文字または 0 の直接指定は独自タグを無効化。--tag 等があればそちらを使用。置換結果の 0 は出力。8 進エスケープは 1 桁か 3 桁 |
-| 制限付き対応 | `--tee` | あり | 全読者を同時起動できる引数リストは逐次配信。枠不足・引数ファイル・負荷制御などでは EOF まで一時保存し、有限入力のみ対応 |
+| 制限付き対応 | `--tee` | あり | --pipe で全読者を同時起動できる引数リストは逐次配信。枠不足・引数ファイル・負荷制御などでは有限入力を EOF まで一時保存。--pipe-part では配信ファイル以外に引数元がなければ標準入力から引数を読む |
 | 意図的差異 | `--template` `--tmpl` | あり | 出力名と本文を置換。--dry-run でも書き込みあり。入力・ログ等と衝突する出力を拒否 |
 | 対応 | `--term-seq` `--termseq` | あり |  |
 | 制限付き対応 | `--timeout` | あり | 固定時間または完了時間の推定中央値に対する割合。実行中も更新。起動負荷、タイマー精度、中央値の推定で停止判定が変わり得る |

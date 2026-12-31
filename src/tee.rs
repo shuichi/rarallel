@@ -4,8 +4,10 @@ use crate::model::{InputOptions, Job, Payload, SourceKind};
 use anyhow::{Context, Result, ensure};
 use bytes::Bytes;
 use std::{
+    fs::File,
     io::{self, Read},
-    path::{Path, PathBuf},
+    path::PathBuf,
+    sync::Weak,
 };
 use tempfile::NamedTempFile;
 use tokio::sync::mpsc::{self, Receiver, Sender};
@@ -162,8 +164,18 @@ fn read_input(tx: &Sender<io::Result<Bytes>>) -> io::Result<()> {
 }
 
 enum Input {
-    Stdin(NamedTempFile),
+    Stdin(Weak<NamedTempFile>),
     File(PathBuf, u64),
+}
+
+// Only the scheduler owns the directory entry. A thread blocked reading
+// stdin must not keep it alive when Ctrl-C ends the run before input EOF.
+fn reopen(spool: &Weak<NamedTempFile>) -> Result<File> {
+    spool
+        .upgrade()
+        .context("--tee spool closed")?
+        .reopen()
+        .context("reopening --tee spool")
 }
 
 impl Input {
@@ -171,7 +183,7 @@ impl Input {
         Ok(match self {
             // try_clone() would share a seek offset between concurrent readers.
             // Reopening also lets each job outlive the spool's directory entry.
-            Self::Stdin(file) => Payload::Spool(file.reopen().context("reopening --tee spool")?),
+            Self::Stdin(file) => Payload::Spool(reopen(file)?),
             Self::File(path, len) => Payload::File {
                 path: path.clone(),
                 offset: 0,
@@ -181,15 +193,19 @@ impl Input {
     }
 }
 
-pub(crate) fn produce(opts: InputOptions, tx: Sender<Job>, tmpdir: &Path) -> Result<()> {
-    produce_from(opts, tx, io::stdin(), tmpdir)
+pub(crate) fn produce(
+    opts: InputOptions,
+    tx: Sender<Job>,
+    spool: Option<Weak<NamedTempFile>>,
+) -> Result<()> {
+    produce_from(opts, tx, io::stdin(), spool)
 }
 
 fn produce_from(
     mut opts: InputOptions,
     tx: Sender<Job>,
     mut stdin: impl Read,
-    tmpdir: &Path,
+    spool: Option<Weak<NamedTempFile>>,
 ) -> Result<()> {
     let input = if opts.pipepart {
         let index = opts
@@ -206,7 +222,9 @@ fn produce_from(
         ensure!(meta.is_file(), "--pipe-part --tee requires a regular file");
         Input::File(path, meta.len())
     } else {
-        if opts.sources.len() == 1 && matches!(opts.sources[0].kind, SourceKind::Stdin) {
+        if opts.sources.is_empty()
+            || opts.sources.len() == 1 && matches!(opts.sources[0].kind, SourceKind::Stdin)
+        {
             // With stdin reserved for data and no ::: arguments there are no jobs.
             return Ok(());
         }
@@ -217,15 +235,15 @@ fn produce_from(
                 .any(|s| matches!(s.kind, SourceKind::Stdin)),
             "cannot use stdin for both --tee data and arguments"
         );
-        let mut file = NamedTempFile::new_in(tmpdir).context("creating --tee spool")?;
-        io::copy(&mut stdin, file.as_file_mut()).context("spooling --tee input")?;
-        Input::Stdin(file)
+        let spool = spool.context("missing --tee spool")?;
+        io::copy(&mut stdin, &mut reopen(&spool)?).context("spooling --tee input")?;
+        Input::Stdin(spool)
     };
-    if opts.sources.is_empty() || tx.is_closed() {
+    if tx.is_closed() {
         return Ok(());
     }
-    // Enumerate ordinary argument products and linked inputs on a bounded
-    // queue. Keeping this separate also avoids reading the data as arguments.
+    // With --pipe-part the data comes from a file. If removing that file
+    // left no argument source, produce() defaults to arguments from stdin.
     opts.pipe = false;
     opts.pipepart = false;
     let (args, mut rx) = mpsc::channel(1);
@@ -247,6 +265,7 @@ fn produce_from(
 mod tests {
     use super::*;
     use crate::model::Source;
+    use std::sync::Arc;
 
     fn options() -> InputOptions {
         InputOptions {
@@ -332,7 +351,14 @@ mod tests {
     #[test]
     fn stdin_readers_have_independent_offsets_and_outlive_the_producer() -> Result<()> {
         let (tx, mut jobs) = mpsc::channel(2);
-        produce_from(options(), tx, &b"\xffabc\0\n"[..], &std::env::temp_dir())?;
+        let spool = Arc::new(NamedTempFile::new()?);
+        produce_from(
+            options(),
+            tx,
+            &b"\xffabc\0\n"[..],
+            Some(Arc::downgrade(&spool)),
+        )?;
+        drop(spool);
         let first = jobs.blocking_recv().unwrap();
         let second = jobs.blocking_recv().unwrap();
         assert_eq!(first.args, [b"x"]);
@@ -370,7 +396,7 @@ mod tests {
             },
         );
         let (tx, mut jobs) = mpsc::channel(2);
-        produce_from(opts, tx, io::empty(), &std::env::temp_dir())?;
+        produce_from(opts, tx, io::empty(), None)?;
         for seq in 1..=2 {
             let job = jobs.blocking_recv().unwrap();
             assert_eq!(job.seq, seq);

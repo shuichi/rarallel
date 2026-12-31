@@ -47,20 +47,35 @@ impl<'a> Layout<'a> {
                     })
                     .unwrap_or(false);
             }
-            // NUL is never part of an OS command word. Mark replacements so
-            // -X counts the *surrounding* non-whitespace once per argument.
+            // Direct execution repeats an entire argv element. For a shell
+            // command, NUL marks fields within whitespace-delimited words.
+            let direct = super::argv_context(opts);
+            let start = literal;
+            let mut repeated = false;
             let mut shape = vec![];
             for token in tokens {
                 match token {
                     Token::Text(s) => {
                         literal += measured_len(s, opts);
-                        shape.extend_from_slice(s);
+                        if !direct {
+                            shape.extend_from_slice(s);
+                        }
                     }
                     Token::Field(field) => {
+                        repeated |= field.repeated();
                         fields.push(field);
-                        shape.push(0);
+                        if !direct {
+                            shape.push(0);
+                        }
                     }
                 }
+            }
+            if direct {
+                if repeated {
+                    context_words += 1;
+                    context_literal += literal - start;
+                }
+                continue;
             }
             for group in shape.split(u8::is_ascii_whitespace) {
                 if group.contains(&0) {
@@ -206,6 +221,38 @@ fn windows_len(bytes: &[u8], exec: bool) -> usize {
         n += 2 + slashes;
     }
     n
+}
+
+#[test]
+fn exec_context_budget_repeats_literal_spaces_with_the_word() {
+    let opts = TemplateOptions {
+        exec: true,
+        max_replace_args: Some(2),
+        ..Default::default()
+    };
+    let input = InputOptions::default();
+    let words = [
+        b"echo".to_vec(),
+        b"name with space={}".to_vec(),
+        b"{} {}".to_vec(),
+    ];
+    let mut job = Job {
+        seq: 1,
+        args: vec![b"a".to_vec()],
+        headers: Default::default(),
+        payload: None,
+    };
+    let first = {
+        let layout = Layout::new(&opts, &job, &input, &words).unwrap();
+        layout.append(None, &job).unwrap()
+    };
+    job.args[0] = b"bb".to_vec();
+    let layout = Layout::new(&opts, &job, &input, &words).unwrap();
+    let extra = [b"name with space=bb" as &[u8], b"bb bb"]
+        .into_iter()
+        .map(|w| measured_len(w, &opts) + 1 + if cfg!(target_os = "macos") { 8 } else { 0 })
+        .sum::<usize>();
+    assert_eq!(layout.append(Some(first), &job).unwrap(), first + extra);
 }
 
 #[test]

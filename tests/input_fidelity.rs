@@ -1,23 +1,26 @@
 //! Input record boundaries and the sequence numbers persisted in job logs.
 #![cfg(unix)]
 
+#[path = "common/bounded.rs"]
+mod bounded;
+
 use std::{
-    io::Write,
     path::{Path, PathBuf},
-    process::{Command, Output, Stdio},
+    process::{Command, Output},
 };
 use tempfile::tempdir;
+use tokio::io::AsyncWriteExt;
 
 const BIN: &str = env!("CARGO_BIN_EXE_rarallel");
 const CSV: &[u8] = b"one,two\n\nthree,four\n";
 
-fn invoke(program: &Path, dir: &Path, args: &[&str], data: &[u8]) -> Output {
+fn command(program: &Path, dir: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(program);
     let csv = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/Text-CSV-2.06/lib");
     if program != Path::new(BIN) && csv.is_dir() {
         command.env("PERL5LIB", csv);
     }
-    let mut child = command
+    command
         .args(["--plain", "-j1"])
         .args(args)
         .env_remove("PARALLEL")
@@ -25,14 +28,12 @@ fn invoke(program: &Path, dir: &Path, args: &[&str], data: &[u8]) -> Output {
         .env("PARALLEL_HOME", dir)
         .env("PARALLEL_SHELL", "/bin/sh")
         .env("LC_ALL", "C")
-        .current_dir(dir)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(data).unwrap();
-    child.wait_with_output().unwrap()
+        .current_dir(dir);
+    command
+}
+
+fn invoke(program: &Path, dir: &Path, args: &[&str], data: &[u8]) -> Output {
+    bounded::run(command(program, dir, args), data)
 }
 
 fn gnu() -> PathBuf {
@@ -167,6 +168,216 @@ fn linked_milestones_do_not_discard_data_when_a_shorter_list_cycles() {
     );
     assert!(out.status.success(), "{out:?}");
     assert_eq!(out.stdout, b"A:1\nB:2\nA:3\nB:4\nA:5\nB:6\n");
+}
+
+#[test]
+fn invalid_input_syntax_is_rejected_before_opening_outputs() {
+    let dir = tempdir().unwrap();
+    let table = dir.path().join("results.tsv");
+    std::fs::write(&table, b"saved\n").unwrap();
+    for opts in [
+        &["--csv", "-Cxyz"][..],
+        &["--csv", "-d", "::"],
+        &["--pipe", "--regexp", "--recend", "["],
+        &["--pipe-part", "--header", "[", "-a", "data"],
+        &["--pipe-part", "-N1", "-a", "data"],
+        &["--pipe-part"],
+        &["--pipe-part", "--tee"],
+        &["--pipe", "-a", "-", "-a", "data"],
+    ] {
+        for prefix in [&["--check"][..], &[]] {
+            let args = [prefix, opts, &["--results", "results.tsv", "cat"]].concat();
+            let out = invoke(Path::new(BIN), dir.path(), &args, b"");
+            assert_eq!(out.status.code(), Some(255), "{args:?}: {out:?}");
+            assert_eq!(std::fs::read(&table).unwrap(), b"saved\n", "{args:?}");
+        }
+    }
+    // Syntax checking does not require the input file to exist.
+    let valid = invoke(
+        Path::new(BIN),
+        dir.path(),
+        &["--check", "--pipe-part", "-a", "data", "cat"],
+        b"",
+    );
+    assert!(valid.status.success(), "{valid:?}");
+}
+
+fn with_tmpdir(program: &Path, args: &[&str], data: &[u8]) -> Output {
+    let dir = tempdir().unwrap();
+    let args = [&["--tmpdir", dir.path().to_str().unwrap()][..], args].concat();
+    let mut cmd = command(program, dir.path(), &args);
+    cmd.env("TMPDIR", dir.path().join("absent"));
+    bounded::run(cmd, data)
+}
+
+fn paused_input(program: &Path) -> Output {
+    let dir = tempdir().unwrap();
+    let cmd = command(
+        program,
+        dir.path(),
+        &["--pipe", "--bt", "1", "--block", "-1", "cat"],
+    );
+    bounded::with_input(cmd, bounded::LIMIT, async |mut input| {
+        input.write_all(b"start\n").await?;
+        tokio::time::sleep(std::time::Duration::from_millis(1300)).await;
+        let _ = input.write_all(b"end\n").await;
+        Ok(())
+    })
+}
+
+#[test]
+fn negative_block_waits_for_the_complete_input() {
+    let out = paused_input(Path::new(BIN));
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, b"start\nend\n");
+}
+
+#[test]
+fn input_spills_respect_tmpdir() {
+    let out = with_tmpdir(
+        Path::new(BIN),
+        &["--pipe", "--block", "-1", "cat"],
+        b"one\ntwo\n",
+    );
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, b"one\ntwo\n");
+    let mut row = vec![b'x'; (8 << 20) + 1];
+    row[..2].copy_from_slice(b"1,");
+    row.push(b'\n');
+    for opts in [&[][..], &["--group-by", "1", "-C,"], &["--bin", "1"]] {
+        let args = [&["--pipe"][..], opts, &["wc -c"]].concat();
+        let out = with_tmpdir(Path::new(BIN), &args, &row);
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap().trim(),
+            row.len().to_string()
+        );
+    }
+    let rows = [vec![b'x'; 32 << 10], vec![b'\n']].concat().repeat(34);
+    for args in [
+        &["--dry-run", "--shuf", "echo", "{#}"][..],
+        &["--dry-run", "--plus", "echo", "{#}/{##}"],
+        &["--dry-run", "--link", "-a", "-", "echo", "{#}", ":::", "x"],
+    ] {
+        let out = with_tmpdir(Path::new(BIN), args, &rows);
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        assert_eq!(out.stdout.iter().filter(|&&c| c == b'\n').count(), 34);
+    }
+}
+
+#[test]
+#[ignore = "requires GNU Parallel 20261222"]
+fn gnu_negative_block_spooling() {
+    let reference = gnu();
+    let args = ["--pipe", "--block", "-1", "cat"];
+    let data = b"one\ntwo\n";
+    assert_eq!(
+        with_tmpdir(Path::new(BIN), &args, data),
+        with_tmpdir(&reference, &args, data)
+    );
+    let actual = paused_input(Path::new(BIN));
+    let expected = paused_input(&reference);
+    // GNU 20261222 can hit its internal read error if the alarm fires
+    // while it is still measuring the input. Never lose the delayed suffix.
+    if expected.status.code() == Some(255)
+        && expected.stdout.is_empty()
+        && expected
+            .stderr
+            .split(|&b| b == b'\n')
+            .any(|line| line == b"* The bugid: Read block from pipe failed")
+    {
+        eprintln!("GNU 20261222 hit the known negative-block read error");
+        assert!(
+            actual.status.success() && actual.stderr.is_empty(),
+            "{actual:?}"
+        );
+        assert_eq!(actual.stdout, b"start\nend\n");
+    } else {
+        assert_eq!(actual, expected);
+    }
+}
+
+fn tee_arguments(reference: Option<&Path>) {
+    let dir = tempdir().unwrap();
+    std::fs::write(dir.path().join("data"), b"key\nvalue\n").unwrap();
+    let cases: &[(&[&str], &[u8], &[u8])] = &[
+        (
+            &[
+                "-kj2",
+                "--pipe",
+                "--tee",
+                "--header",
+                ":",
+                "echo {}; cat",
+                ":::",
+                "A",
+                "B",
+            ],
+            b"key\nvalue\n",
+            b"A\nkey\nvalue\nB\nkey\nvalue\n",
+        ),
+        (
+            &["-kj2", "--pipe-part", "--tee", "-a", "data", "echo {}; cat"],
+            b"A\nB\n",
+            b"A\nkey\nvalue\nB\nkey\nvalue\n",
+        ),
+        (
+            &[
+                "-kj2",
+                "--pipe-part",
+                "--tee",
+                "-a",
+                "data",
+                "--header",
+                ":",
+                "echo {}; cat",
+                ":::",
+                "A",
+                "B",
+            ],
+            b"",
+            b"B\nkey\nvalue\n",
+        ),
+    ];
+    for &(args, data, expected) in cases {
+        let actual = invoke(Path::new(BIN), dir.path(), args, data);
+        assert!(actual.status.success(), "{args:?}: {actual:?}");
+        assert_eq!(actual.stdout, expected, "{args:?}");
+        if let Some(program) = reference {
+            assert_eq!(actual, invoke(program, dir.path(), args, data), "{args:?}");
+        }
+    }
+}
+
+#[test]
+fn tee_separates_payload_from_argument_sources() {
+    tee_arguments(None);
+    // GNU can hang with too few slots to start both jobs at once. Our
+    // replay path must preserve the same arguments as live broadcast.
+    let dir = tempdir().unwrap();
+    let out = invoke(
+        Path::new(BIN),
+        dir.path(),
+        &[
+            "--pipe",
+            "--tee",
+            "--header",
+            ":",
+            "echo {}; cat",
+            ":::",
+            "A",
+            "B",
+        ],
+        b"key\nvalue\n",
+    );
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, b"A\nkey\nvalue\nB\nkey\nvalue\n");
+}
+
+#[test]
+#[ignore = "requires GNU Parallel 20261222"]
+fn gnu_tee_argument_sources() {
+    tee_arguments(Some(&gnu()));
 }
 
 #[test]

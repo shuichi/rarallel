@@ -21,6 +21,7 @@ pub enum SourceKind {
 #[derive(Clone, Debug, Default)]
 pub struct InputOptions {
     pub sources: Vec<Source>,
+    pub tmpdir: Option<PathBuf>,
     pub delimiter: Option<Vec<u8>>,
     pub link: bool,
     pub skip_empty: bool,
@@ -107,6 +108,9 @@ pub struct LogOptions {
 #[derive(Debug, Clone)]
 pub struct Attempt {
     pub seq: usize,
+    /// Stable across retries for {%} and all slot-based replacements.
+    pub original_slot: usize,
+    /// Current allocation used for resources, environment and logging.
     pub slot: usize,
     pub attempt: usize,
     pub command: Vec<u8>,

@@ -1,14 +1,17 @@
 //! The optional reference checks use GNU_PARALLEL and a private HOME.
 //! GNU --shard picks a fresh hash seed, so compare the routing invariant.
 #![cfg(unix)]
+#[path = "common/bounded.rs"]
+mod bounded;
+
 use std::{
     collections::BTreeMap,
     env,
-    io::Write,
     path::{Path, PathBuf},
-    process::{Command, Output, Stdio},
+    process::{Command, Output},
     time::{Duration, Instant},
 };
+use tokio::io::AsyncWriteExt;
 
 const BIN: &str = env!("CARGO_BIN_EXE_rarallel");
 const PRINT: &str = "printf '{#}/{%}:'; tr '\\n' .; echo";
@@ -30,10 +33,7 @@ fn command(program: &Path, dir: &Path) -> Command {
         .env("PARALLEL_SHELL", "/bin/sh")
         .env_remove("PARALLEL")
         .env("LC_ALL", "C")
-        .args(["--plain", "-k", "-j2"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .args(["--plain", "-k", "-j2"]);
     // The reference delegates --bin and --shard to another parallel process.
     if program.file_name().is_some_and(|s| s == "parallel")
         && let Some(parent) = program.parent()
@@ -48,15 +48,9 @@ fn command(program: &Path, dir: &Path) -> Command {
 
 fn run(program: &Path, args: &[&str], input: &[u8]) -> Output {
     let tmp = tempfile::tempdir().unwrap();
-    let mut child = command(program, tmp.path()).args(args).spawn().unwrap();
-    let mut stdin = child.stdin.take().unwrap();
-    let result = stdin.write_all(input);
-    drop(stdin);
-    let output = child.wait_with_output().unwrap();
-    if output.status.success() {
-        result.unwrap();
-    }
-    output
+    let mut cmd = command(program, tmp.path());
+    cmd.args(args);
+    bounded::run(cmd, input)
 }
 
 fn success(output: Output) -> Vec<u8> {
@@ -167,28 +161,28 @@ fn milestone_waits_for_prior_workers_and_is_excluded_from_totals() {
 
 fn timed(program: &Path) -> Vec<u8> {
     let tmp = tempfile::tempdir().unwrap();
-    let mut child = command(program, tmp.path())
-        .args([
-            "--pipe",
-            "--block-timeout",
-            "1",
-            "printf '{#}:'; tr '\\n' .; echo; touch ready",
-        ])
-        .spawn()
-        .unwrap();
-    let mut input = child.stdin.take().unwrap();
-    input.write_all(b"alpha\npar").unwrap();
-    let start = Instant::now();
-    while !tmp.path().join("ready").exists()
-        && start.elapsed() < Duration::from_secs(8)
-        && child.try_wait().unwrap().is_none()
-    {
-        std::thread::sleep(Duration::from_millis(25));
-    }
-    let started = tmp.path().join("ready").exists();
-    let _ = input.write_all(b"tial\n");
-    drop(input);
-    let output = success(child.wait_with_output().unwrap());
+    let mut cmd = command(program, tmp.path());
+    cmd.args([
+        "--pipe",
+        "--block-timeout",
+        "1",
+        "printf '{#}:'; tr '\\n' .; echo; touch ready",
+    ]);
+    let mut started = false;
+    let output = success(bounded::with_input(
+        cmd,
+        bounded::LIMIT,
+        async |mut input| {
+            input.write_all(b"alpha\npar").await?;
+            let start = Instant::now();
+            while !tmp.path().join("ready").exists() && start.elapsed() < Duration::from_secs(8) {
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+            started = tmp.path().join("ready").exists();
+            let _ = input.write_all(b"tial\n").await;
+            Ok(())
+        },
+    ));
     assert!(
         started,
         "{} did not release a complete record before EOF",
@@ -296,8 +290,8 @@ fn sized(program: &Path, dir: &Path, bytes: usize, args: &[&str]) -> Output {
     } else {
         0
     };
-    Command::new(program)
-        .current_dir(dir)
+    let mut cmd = Command::new(program);
+    cmd.current_dir(dir)
         .env_clear()
         .env("HOME", dir)
         .env("PATH", "/usr/bin:/bin")
@@ -305,9 +299,8 @@ fn sized(program: &Path, dir: &Path, bytes: usize, args: &[&str]) -> Output {
         // Dry runs also finish out of order in GNU. Isolate size boundaries.
         .args(["--plain", "-j2", "-k", "--dry-run", "-s"])
         .arg((bytes + overhead).to_string())
-        .args(args)
-        .output()
-        .unwrap()
+        .args(args);
+    bounded::run(cmd, b"")
 }
 
 const PTR: usize = if cfg!(target_os = "macos") { 8 } else { 0 };
@@ -400,4 +393,14 @@ fn gnu_max_chars() {
             "{args:?}"
         );
     }
+}
+
+#[test]
+#[should_panic(expected = "stdout=\"ready\" stderr=\"diagnostic\"")]
+fn stalled_comparison_reports_both_streams_even_when_stdin_blocks() {
+    let mut cmd = Command::new("/bin/sh");
+    cmd.args(["-c", "printf ready; printf diagnostic >&2; sleep 15"]);
+    bounded::with_input(cmd, Duration::from_millis(750), async |mut input| {
+        input.write_all(&vec![0; 8 << 20]).await
+    });
 }

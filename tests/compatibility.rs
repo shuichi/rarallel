@@ -1,9 +1,11 @@
 //! Explicit reference suite: GNU_PARALLEL=/path/to/parallel cargo test --test compatibility -- --ignored
 #![cfg(unix)]
+#[path = "common/bounded.rs"]
+mod bounded;
+
 use std::{
-    io::Write,
     path::Path,
-    process::{Command, Output, Stdio},
+    process::{Command, Output},
 };
 
 fn invoke(program: &Path, args: &[&str], data: &[u8], dir: &Path) -> Output {
@@ -21,7 +23,7 @@ fn invoke(program: &Path, args: &[&str], data: &[u8], dir: &Path) -> Output {
             std::env::join_paths(dirs.chain(std::env::split_paths(&path))).unwrap(),
         );
     }
-    let mut child = invocation
+    invocation
         .arg("--plain")
         .args(args)
         .current_dir(dir)
@@ -29,14 +31,8 @@ fn invoke(program: &Path, args: &[&str], data: &[u8], dir: &Path) -> Output {
         .env("HOME", dir)
         .env("PARALLEL_HOME", dir)
         .env("PARALLEL_SHELL", "/bin/sh")
-        .env("LC_ALL", "C")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap_or_else(|e| panic!("{}: {e}", program.display()));
-    child.stdin.take().unwrap().write_all(data).unwrap();
-    child.wait_with_output().unwrap()
+        .env("LC_ALL", "C");
+    bounded::run(invocation, data)
 }
 
 fn reference() -> std::path::PathBuf {

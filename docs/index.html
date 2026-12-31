@@ -151,14 +151,27 @@
     .text-link:hover {text-decoration:underline;text-underline-offset:5px}
     #acknowledgements a {color:var(--link);text-decoration:underline;text-underline-offset:.25em;overflow-wrap:anywhere}
     #acknowledgements .section-text:first-child {margin-top:0}
-    #thanks-title span,.reference span {display:inline-block}
+    #thanks-title span,#performance h2 span,.reference span {display:inline-block}
     .reference {margin-top:22px;font-size:14px;line-height:1.9;color:var(--body)}
-    .bench {background:var(--surface);padding:28px 30px;border-radius:15px;border:1px solid var(--line)}
+    .bench {container-type:inline-size;background:var(--surface);padding:28px 30px;border-radius:15px;border:1px solid var(--line)}
     .switch {display:flex;gap:4px;border-radius:9px;padding:4px;background:var(--faint)}
     .switch button {flex:1;padding:9px 4px;border-radius:6px;color:var(--muted);font-weight:600;font-size:13px;line-height:1.4}
     .switch button[aria-pressed=true] {background:var(--surface);color:var(--ink);box-shadow:0 1px 4px #1b1b1b14}
     .switch button:hover {color:var(--ink)}
+    .bench .switch {display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+    .bench .switch code {display:block;margin-top:3px;font:12px/1.3 var(--mono)}
+    .bench .switch [aria-pressed=true] {color:var(--link)}
+    .bench .switch button:focus-visible {outline-offset:-2px}
     .bench-result {margin-top:20px;font-size:14px;color:var(--muted)}
+    .bench-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+    @container (max-width: 390px) {
+      .bench .switch {grid-template-columns:repeat(2,minmax(0,1fr))}
+      #workload {min-height:3.5em;text-wrap:balance}
+    }
+    @container (max-width: 280px) {
+      .bench .ratio {font-size:15px}
+      .bench .ratio strong {font-size:25px}
+    }
     .metric {gap:14px;margin:14px 0 5px;justify-content:space-between;color:var(--body);font-size:14px}
     .metric span:last-child {font:500 14px var(--mono)}
     .measure {height:15px;border-radius:3px;background:var(--faint);overflow:hidden}
@@ -195,6 +208,21 @@
     #try span:not(.binary),.cmd .opt {white-space:nowrap}
     .example .copy {position:absolute;right:12px;top:10px;padding:0 5px}
     .example .copy span {display:none}
+    .download-list {margin:20px 0 0;padding:0;list-style:none;border-top:1px solid var(--line)}
+    .download-list li {border-bottom:1px solid var(--line)}
+    .asset {gap:14px;min-height:74px;padding:12px 2px;line-height:1.45}
+    .asset strong {font-size:16px}
+    .asset small {display:block;font-size:13px;color:var(--body)}
+    .asset .format {margin-left:auto;color:var(--muted);font:13px var(--mono);white-space:nowrap}
+    .asset .i:last-child {color:var(--link)}
+    .asset:not([href]) .i:last-child {display:none}
+    .asset[href]:hover strong {color:var(--link);text-decoration:underline;text-underline-offset:4px}
+    .recommended {display:inline-block;background:var(--tint);color:var(--link);border-radius:5px;
+      font-size:11px;font-weight:600;padding:2px 6px;margin-left:8px;vertical-align:2px}
+    .download-links {display:flex;flex-wrap:wrap;gap:12px 22px;margin-top:20px}
+    .download-links .text-link {margin:0}
+    #download-help code {white-space:nowrap}
+    #download-status button {color:var(--link);font-weight:600;text-decoration:underline;text-underline-offset:3px}
     .toast {z-index:6;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:8px 18px;background:var(--ink);color:var(--paper);font-size:13px;border-radius:8px;box-shadow:0 3px 10px #0002}
     .toast:empty {display:none}
     @media(max-width:1110px) {
@@ -286,6 +314,13 @@
       .tab-full {display:none}
     }
     @media(max-width:425px) {
+      .asset {gap:9px}
+      .asset strong {font-size:14px}
+      .asset .format,.asset small {font-size:12px}
+      .asset .extra {display:none}
+      .asset .i {width:17px;height:17px}
+      .recommended {font-size:10px;margin-left:5px;padding:2px 4px}
+      .download-links {gap:12px 16px}
       .btn {font-size:13px;padding:0 14px;gap:7px}
       .btn .i {width:17px}
       .actions {gap:9px}
@@ -297,6 +332,7 @@
       .cmd {font-size:13px;gap:9px}
       .dialog-body h2 {font-size:22px}
       .foot-inner {gap:11px}
+      .foot-inner a[href="#docs"] {display:none}
     }
     @media(max-width:365px) {
       .btn {padding:0 10px;font-size:12px}
@@ -609,6 +645,7 @@
   <svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <symbol id="logo" viewBox="0 0 38 28"><path d="M0 27 9 1h7L7 27zm11 0 9-26h7l-9 26zm11 0 9-26h7l-9 26z"/></symbol>
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="download-icon" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
     <symbol id="ext" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
     <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 2 2 4v15q5-2 10 1 5-3 10-1V4Q17 2 12 6v14"/></symbol>
     <symbol id="copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="13" rx="2.2"/><path d="M15.5 5V4.5A2 2 0 0 0 13.5 2.5h-9a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2H5"/></symbol>
@@ -659,8 +696,8 @@
           <h2 class="headline">並列処理を、もっとシンプルに。</h2>
           <p class="lead">GNU Parallel のローカル実行と互換性を目指す、<br>Rust 製の軽量なコマンドラインツールです。</p>
           <div class="actions row">
-            <a class="btn primary" href="#start" aria-haspopup="dialog">クイックスタート<svg class="i" aria-hidden="true"><use href="#arrow"/></svg></a>
-            <a class="btn secondary" href="#docs"><svg class="i" aria-hidden="true"><use href="#book"/></svg>ドキュメント</a>
+            <a class="btn primary" href="https://github.com/shuichi/rarallel/releases" aria-haspopup="dialog" aria-controls="download"><svg class="i" aria-hidden="true"><use href="#download-icon"/></svg>ダウンロード</a>
+            <a class="btn secondary" href="#start" aria-haspopup="dialog" aria-controls="start">クイックスタート<svg class="i" aria-hidden="true"><use href="#arrow"/></svg></a>
           </div>
           <div class="os-list" aria-label="対象 OS">
             <span class="platform"><svg class="i solid" aria-hidden="true"><use href="#apple"/></svg>macOS</span>
@@ -958,25 +995,33 @@ delta</pre>
     <section class="section wrap two-col" id="performance">
       <div>
         <div class="section-label" lang="en">BENCHMARKS</div>
-        <h2>処理ごとの実行時間を比較</h2>
-        <p class="section-text">GNU Parallel 20261222 と rarallel で、同じ処理にかかった時間を比べました。起動にかかる時間の影響が大きい短いジョブが中心です。結果は処理内容や環境によって変わります。</p>
+        <h2><span>処理ごとの</span><span>実行時間を比較</span></h2>
+        <p class="section-text">GNU Parallel 20261222 と rarallel 0.2.0 に同じ入力を渡し、8 種類の処理で実行時間を比較しました。各回の出力も検証しています。「ファイル検査」と「一括検査」を切り替えると、1 回のコマンドに渡すファイル数を 1 件から 16 件に増やしたときの差が分かります。</p>
         <a class="text-link" href="https://github.com/shuichi/rarallel/blob/main/docs/benchmarks.md">計測条件と再現手順<svg class="i" aria-hidden="true"><use href="#ext"/></svg></a>
       </div>
       <figure class="bench" aria-label="実行時間">
         <div class="switch" role="group" aria-label="比較する処理">
-          <button data-bench="0" aria-pressed="false">単発起動</button>
-          <button data-bench="1" aria-pressed="true">1,000 ジョブ</button>
-          <button data-bench="2" aria-pressed="false">パイプ処理</button>
+          <button data-bench="cksum" aria-pressed="false">ファイル検査<code>cksum</code></button>
+          <button data-bench="batch" aria-pressed="false">一括検査<code>batch</code></button>
+          <button data-bench="gzip" aria-pressed="false">ログ圧縮<code>gzip</code></button>
+          <button data-bench="render" aria-pressed="false">画像生成<code>render</code></button>
+          <button data-bench="pipe" aria-pressed="true">ログ抽出<code>pipe</code></button>
+          <button data-bench="pipe-part" aria-pressed="false">範囲別抽出<code>pipe-part</code></button>
+          <button data-bench="startup" aria-pressed="false">単発起動<code>startup</code></button>
+          <button data-bench="short" aria-pressed="false">短いジョブ<code>short</code></button>
         </div>
         <div class="bench-result" aria-live="polite" aria-atomic="true">
-          <div class="ratio">実行時間の比　<strong id="multiple">3.9</strong> 倍</div>
-          <p id="workload">1,000 行を 4 並列で処理</p>
-          <div class="metric"><b>rarallel</b><span id="rust-ms">908.23 ms</span></div>
-          <div class="measure"><div class="fast" style="width:25.75%"></div></div>
-          <div class="metric"><b>GNU Parallel</b><span id="gnu-ms">3,526.74 ms</span></div>
+          <div class="bench-heading">
+            <div class="ratio">実行時間の比　<strong id="multiple">2.31</strong> 倍</div>
+            <span id="bench-jobs">4 並列</span>
+          </div>
+          <p id="workload">標準入力から HTTP 5xx の行を抽出（64 MiB・--pipe）</p>
+          <div class="metric"><b>rarallel</b><span id="rust-ms">456.01 ms</span></div>
+          <div class="measure"><div class="fast" style="width:43.33%"></div></div>
+          <div class="metric"><b>GNU Parallel</b><span id="gnu-ms">1,052.38 ms</span></div>
           <div class="measure"><div></div></div>
         </div>
-        <figcaption class="machine">macOS（Apple Silicon）・リリースビルド・初回を除く 3 回の中央値。比率は GNU Parallel の所要時間を rarallel の所要時間で割った値です。</figcaption>
+        <figcaption class="machine">macOS（Apple M2 Max）・リリースビルド・予備実行を除く 6 回の中央値。比率は GNU Parallel の所要時間を rarallel の所要時間で割った値です。</figcaption>
       </figure>
     </section>
 
@@ -1028,11 +1073,49 @@ delta</pre>
   </main>
   <footer class="wrap foot-inner">
     <a class="brand" href="#main" aria-label="rarallel トップ"><svg class="mark" aria-hidden="true"><use href="#logo"/></svg>rarallel</a>
+    <a href="#docs">ドキュメント</a>
     <a href="https://github.com/shuichi/rarallel/blob/main/LICENSE">GPL-3.0</a>
     <a href="https://github.com/shuichi/rarallel">GitHub</a>
     <a href="#main" aria-label="ページ上部へ戻る" class="icon-btn"><svg class="i" style="transform:rotate(-90deg)" aria-hidden="true"><use href="#arrow"/></svg></a>
   </footer>
 
+  <dialog aria-labelledby="download-title" id="download">
+    <div class="dialog-body">
+      <div class="dialog-head row">
+        <h2 id="download-title">ダウンロード</h2>
+        <button class="icon-btn" aria-label="閉じる" autofocus><svg class="i" aria-hidden="true"><use href="#close"/></svg></button>
+      </div>
+      <p id="download-status" role="status">配布ファイルを確認しています…</p>
+      <ul class="download-list" aria-label="OS と CPU 別の配布ファイル">
+        <li><a class="asset row" data-asset="macos-arm64.tar.gz">
+          <svg class="i solid" aria-hidden="true"><use href="#apple"/></svg>
+          <span><strong>macOS</strong><small>Apple Silicon</small></span>
+          <span class="format">.tar.gz</span><svg class="i" aria-hidden="true"><use href="#download-icon"/></svg>
+        </a></li>
+        <li><a class="asset row" data-asset="linux-x64-gnu.tar.gz">
+          <svg class="i solid" aria-hidden="true"><use href="#linux"/></svg>
+          <span><strong>Linux</strong><small>x64（glibc）<span class="extra">・Ubuntu 24.04 でビルド</span></small></span>
+          <span class="format">.tar.gz</span><svg class="i" aria-hidden="true"><use href="#download-icon"/></svg>
+        </a></li>
+        <li><a class="asset row" data-asset="windows-x64.zip">
+          <svg class="i solid" aria-hidden="true"><use href="#windows"/></svg>
+          <span><strong>Windows</strong><small>x64（Intel / AMD）</small></span>
+          <span class="format">.zip</span><svg class="i" aria-hidden="true"><use href="#download-icon"/></svg>
+        </a></li>
+        <li><a class="asset row" data-asset="windows-arm64.zip">
+          <svg class="i solid" aria-hidden="true"><use href="#windows"/></svg>
+          <span><strong>Windows</strong><small>ARM64</small></span>
+          <span class="format">.zip</span><svg class="i" aria-hidden="true"><use href="#download-icon"/></svg>
+        </a></li>
+      </ul>
+      <p id="download-help" hidden>展開したフォルダで <code>./rarallel --version</code> を実行してください。PowerShell では <code>.\rarallel.exe --version</code> を使います。</p>
+      <div class="download-links">
+        <a class="text-link" id="checksums" hidden>SHA256SUMS<svg class="i" aria-hidden="true"><use href="#download-icon"/></svg></a>
+        <a class="text-link" href="https://github.com/shuichi/rarallel/releases">GitHub Releases<svg class="i" aria-hidden="true"><use href="#ext"/></svg></a>
+        <a class="text-link" href="#start" aria-haspopup="dialog" aria-controls="start">ソースからビルド<svg class="i" aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+    </div>
+  </dialog>
   <dialog aria-labelledby="start-title" id="start">
     <div class="dialog-body">
       <div class="dialog-head row">
@@ -1068,7 +1151,7 @@ cargo build --locked --release</pre>
   <script type="application/json" id="option-data">
   [
     ["--jobs --max-procs --maxprocs -P -j", "run", "N|PERCENT|FILE", "同時実行するジョブの上限を設定する", "通常の既定値は利用可能な CPU スレッド数で、`-j4`、`-j50%`、`-j+1` のように指定できます。上限ファイルは実行中も読み直し、`4auto` は成否に応じて 4 件まで並列数を調整します。`-j0` は Unix でファイル記述子数に応じて最大 4096、Windows では最大 512 です。", "rarallel -j4 echo '{}' ::: a b c d e", "制限付き対応"],
-    ["--exec", "run", "", "シェルを介さずにプログラムを起動", "展開後の先頭の語を実行ファイルに、残りを個々の引数にします。空白や `$` を含む値も一つの引数として渡せます。パイプや `>` はシェルの構文として解釈されません。`--tui` では実行ファイルと引数を別の列に表示します。", "rarallel --exec printf '%s\\n' '{}' ::: 'a b' '$HOME'", "独自"],
+    ["--exec", "run", "", "シェルを介さずにプログラムを起動", "展開後の先頭の語を実行ファイルに、残りを個々の引数にします。`-N`、`-X`、`-L` で `prefix {} suffix` を一つの引数に指定すると、空白も含めて引数全体を入力ごとに繰り返します。`$`、`|`、`>` は文字として渡します。`--tui` では実行ファイルと引数を別の列に表示します。", "rarallel --exec printf '%s\\n' '{}' ::: 'a b' '$HOME'", "独自"],
     ["--keep-order --keeporder -k", "output", "", "並列で実行しながら入力順に出力する", "既定のグループ出力は完了順です。`-k` を付けると先行ジョブの出力を待つため、処理の遅いジョブが先頭にあると後続の結果が見えるまで時間がかかります。", "rarallel -j2 -k 'sleep {}; echo {}' ::: 1 0", "対応"],
     ["--csv", "input", "", "引用符や改行を含む CSV を列として読み取る", "既定の区切りはカンマで、引用内の改行や二重の引用符を処理します。空行も 1 件として数え、`-r` で除外できます。引数入力では不正な引用を検出すると終了値 255 で停止し、それまでに実行した処理は残ります。", "printf 'id,name\\n1,\"Sato, Taro\"\\n' | rarallel --csv --header : echo '{name}'", "意図的差異"],
     ["--header", "input", "SPEC", "先頭行の列名を使って各列の値を参照", "`--header :` は先頭行を見出しとして読み、`{name}` などで列を指定できます。区切りは通常タブ、`--csv` ではカンマです。パイプ入力では `:` で先頭 1 行、整数で指定行数のヘッダーを各ブロックに付けます。", "printf 'name\\tscore\\nAki\\t90\\n' | rarallel --header : echo '{name} {score}'", "対応"],
@@ -1076,7 +1159,7 @@ cargo build --locked --release</pre>
     ["--tui", "output", "", "進捗と実行中のジョブを端末で確認", "標準出力と標準エラーがともに描画可能な端末で、グループ出力のときに有効です。`JOB`、`SLOT`、`ELAPSED`、`COMMAND` を表示し、`--pool` では `RESOURCES`、`--exec` では `ARGS` も表示します。総数が分かる場合は進捗バーも表示します。", "rarallel -j2 --tui --summary --exec sleep '{}' ::: 1 3 2 4", "独自"],
     ["--pool", "resources", "NAME=LIST", "GPU 番号やポートをジョブに割り当て", "値をカンマ区切りか `8000..8003` のような両端を含む整数範囲で指定します。`{@gpu}` や環境変数 `RARALLEL_POOL_GPU` で参照し、試行終了時に返却します。複数指定では最小のプール容量が並列数の上限になります。排他は同じ起動内に限ります。", "rarallel -j2 --pool gpu=0,1 --pool port=8000..8001 echo '{#}' '{@gpu}' '{@port}' ::: A B C", "独自"],
     ["--joblog --jl", "log", "FILE", "各ジョブの最終結果を TSV に記録する", "ジョブ連番、開始時刻、所要秒数、送受信量、終了値、シグナル、コマンドなどを GNU 互換の列順で保存します。通常の実行はファイルを初期化するため、前回の記録を使うときは `--resume` または `--resume-failed` を併用してください。`-` は標準出力を指します。", "rarallel --joblog jobs.tsv echo '{}' ::: alpha beta", "対応"],
-    ["--resume-failed --resumefailed", "log", "", "成功済みの連番を除き、失敗・未実行分を処理", "前回のジョブログから成功したジョブの連番を読み、元の入力を使って残りを実行します。入力の内容と順序を前回と同じにしてください。変更を検出したい場合は構造化ログと `--resume-verified` を使います。", "rarallel --joblog jobs.tsv --resume-failed wc -l '{}' :::: files.txt", "対応"],
+    ["--resume-failed --resumefailed", "log", "", "成功済みの連番を除き、失敗・未実行分を処理", "前回のジョブログで成功した連番を飛ばし、残りを実行します。入力の内容と順序を前回と同じにしてください。`--shuf` や `--shard` との併用は終了値 255 で拒否します。変更を検出したい場合は構造化ログと `--resume-verified` を使います。", "rarallel --joblog jobs.tsv --resume-failed wc -l '{}' :::: files.txt", "対応"],
     ["--arg-file --argfile -a", "input", "FILE", "ファイルの各レコードをジョブの引数に使用", "通常はファイルの各行を一つの入力として読みます。`-` は標準入力を指し、複数指定すると既定では入力同士の全組み合わせを作ります。`--pipe-part` では分割対象のファイルを指定します。", "printf 'a\\nb\\n' | rarallel -a - -k echo 'item-{}'", "対応"],
     ["--arg-file-sep --argfilesep", "input", "STRING", "ファイル入力の開始を示す区切りを変更", "既定の `::::` を別の文字列に置き換えます。後ろに並べたファイルから引数を読み取ります。空文字や `--arg-sep` と同じ区切りは使えません。", "printf 'a\\nb\\n' | rarallel --arg-file-sep @@ echo @@ -", "対応"],
     ["--arg-sep --argsep", "input", "STRING", "引数リストの開始を示す区切りを変更", "既定の `:::` を別の文字列に置き換えます。`:::` 自体をジョブへの引数に含めたい場合に使えます。空文字やファイル入力の区切りと同じ値は指定できません。", "rarallel --arg-sep @@ echo ':::' '{}' @@ a b", "対応"],
@@ -1085,11 +1168,11 @@ cargo build --locked --release</pre>
     ["--basenamereplace --bnr", "replace", "STRING", "ファイル名だけを取り出す置換記号を変更", "`{/}` の代わりに使う文字列を指定します。ディレクトリ部分を取り除き、ファイル名と拡張子は残します。", "rarallel --bnr NAME echo NAME ::: src/main.rs src/ui.rs", "対応"],
     ["--bg", "terminal", "", "セマフォでジョブをバックグラウンド実行", "Unix のセマフォでは既定の動作です。空き枠を確保してジョブを起動すると呼び出し元に戻り、枠はジョブ終了まで保持します。Windows や対話確認を伴う実行では `--fg` が必要です。", "rarallel --semaphore --id demo --bg sleep 1", "対応"],
     ["--bin", "pipe", "COLUMN", "数値列を使って固定ワーカーに行を振り分ける", "`--pipe` で 1 始まりの列番号か列名を選び、数値をワーカー数で割った余りで割り当てます。2 並列なら 1 と 3 は同じワーカーです。列名指定ではヘッダーを消費し、並列数の動的変更や再試行は使えません。", "printf '1,a\\n2,b\\n3,c\\n' | rarallel -j2 --pipe --bin 1 -C, 'echo worker-{%}; cat'", "制限付き対応"],
-    ["--block-size --blocksize --block", "pipe", "SIZE", "パイプ入力を分割する目標サイズを設定", "`--pipe` の既定は 1 MiB です。`1K` は 1024 バイト、`1k` は 1000 バイトを表し、実際のサイズはレコード境界で変わります。負の整数はスロット当たりの目標分割数で、標準入力は一度ファイルに退避します。", "printf 'one\\ntwo\\nthree\\n' | rarallel --pipe --block 8 wc -l", "対応"],
-    ["--block-timeout --blocktimeout --bt", "pipe", "TIME", "低速な入力を一定時間で区切って処理", "通常の `--pipe` で、ブロックが満たされる前でも読み取り済みの完全なレコードを送り出します。最小は 1 秒で、`1m30s` などの指定ができ、秒未満は切り捨てます。`--tee`、`--bin`、`--shard`、`--pipe-part` では値の検査だけを行います。", "(echo one; sleep 2; echo two) | rarallel --pipe --block-timeout 1 cat", "制限付き対応"],
+    ["--block-size --blocksize --block", "pipe", "SIZE", "パイプ入力を分割する目標サイズを設定", "`--pipe` の既定は 1 MiB です。`1K` は 1024 バイト、`1k` は 1000 バイトで、実際のサイズはレコード境界で変わります。負の整数はスロット当たりの目標分割数です。全長が必要なため、通常の `--pipe` では入力を最後まで一時保存し、`--bt` は値の検査だけを行います。", "printf 'one\\ntwo\\nthree\\n' | rarallel --pipe --block 8 wc -l", "対応"],
+    ["--block-timeout --blocktimeout --bt", "pipe", "TIME", "低速な入力を一定時間で区切って処理", "通常の `--pipe` で、ブロックが満たされる前でも読み取り済みの完全なレコードを送り出します。最小は 1 秒で、`1m30s` などを指定でき、秒未満は切り捨てます。`--block` が負のときや、`--tee`、`--bin`、`--shard`、`--pipe-part` では値の検査だけを行います。", "(echo one; sleep 2; echo two) | rarallel --pipe --block-timeout 1 cat", "制限付き対応"],
     ["--buffer-limit", "output", "SIZE", "出力ストリームごとのバッファ上限を設定", "既定は標準出力と標準エラーそれぞれ 1 MiB です。グループ出力では上限を超えたストリームを一時ファイルへ移します。`--tmpdir` で退避先を選べます。`KiB` は 1024 バイト、`KB` は 1000 バイトです。", "rarallel --buffer-limit 256KiB -k echo ::: alpha beta", "独自"],
     ["--cat", "pipe", "", "各ブロックを一時ファイルでジョブに渡す", "入力をブロックに分けて一時ファイルに書き、`{}` をそのパスに置き換えます。ファイルを開き直したり、途中に移動したりするコマンドに便利です。`--fifo` や `--round-robin` とは併用できません。", "printf 'a\\nb\\nc\\n' | rarallel --cat --block 4 'wc -l \u003c {}'", "対応"],
-    ["--check", "run", "", "ジョブの起動前にオプションと構文を検査", "設定やオプションの組み合わせ、テンプレートの構文を検査して終了します。`--dry-run` と違い出力ファイルを作成しません。入力の中身や実行ファイルの存在、実行結果までは保証しません。", "rarallel --check -j4 --pool gpu=0,1 echo '{@gpu}' '{}' ::: a b", "独自"],
+    ["--check", "run", "", "ジョブの起動前にオプションと構文を検査", "オプションの組み合わせ、CSV の区切り、レコード境界の正規表現、タグやテンプレートの置換式などを検査します。ジョブの起動や出力ファイルへの書き込みは行いません。入力の内容や実行ファイルの存在は検査の対象外です。", "rarallel --check -j4 --pool gpu=0,1 echo '{@gpu}' '{}' ::: a b", "独自"],
     ["--cleanup", "output", "", "テンプレートから生成したファイルを試行後に削除", "`--template` の出力先は新規ファイルに限定され、各試行が終わると生成したファイルを削除します。ジョブが別のファイルに差し替えた場合は残します。テンプレート指定がなければ警告して処理を続けます。", "rarallel --template 'config.in=job-{#}.txt' --cleanup cat 'job-{#}.txt' ::: a b", "意図的差異"],
     ["--colsep --col-sep -C", "input", "REGEX", "入力レコードを正規表現で列に分割", "`{1}`、`{2}` のように 1 始まりの番号で各列を参照します。区切りの捕捉グループも列に入り、既定では各列の前後の空白を取り除きます。`--csv` と併用する場合は 1 バイトの区切り文字を指定します。", "printf 'a:10\\nb:20\\n' | rarallel -C ':' echo '{2} {1}'", "制限付き対応"],
     ["--color --colour", "output", "", "ジョブ連番に応じて出力行を色分け", "標準出力と標準エラーの行をジョブごとに色分けします。端末以外への出力にも ANSI 制御文字を付けます。`--ungroup` では装飾を加えずに出力します。", "rarallel --color echo 'item-{}' ::: red green blue", "対応"],
@@ -1109,7 +1192,7 @@ cargo build --locked --release</pre>
     ["--eof -e", "input", "[STRING]", "特定のレコードを引数入力の終端とする", "指定値に一致するレコードに達すると、そのレコードを含めずに読み込みを終えます。値を省略するか、空文字または `0` を指定すると判定を無効にします。次の語が値として解釈されるのを防ぐには `--eof=` と書けます。", "printf 'item\\nEND\\nignored\\n' | rarallel --eof END echo", "対応"],
     ["--eta", "output", "", "実行中の進捗と予想残り時間を表示", "標準エラーに残り件数と完了実績に基づく平均時間、完了までの推定秒数を表示します。総数が不明な場合は入力を先に集計するため、有限の入力で使います。通常の `--pipe` とは併用できません。", "rarallel -j2 --eta sleep ::: 1 2 1 2", "意図的差異"],
     ["--extensionreplace --er", "replace", "STRING", "拡張子を除いたパスの置換記号を変更", "`{.}` の代わりに使う文字列を指定します。親ディレクトリは残し、最後の拡張子だけを外すため、出力パスの拡張子を付け替える際に使えます。", "rarallel --er STEM echo 'STEM.png' ::: images/a.jpg", "対応"],
-    ["--fast", "run", "", "短いコマンドをまとめてシェルの起動回数を削減", "POSIX 系シェルで同じバッチのコマンドがシェルの状態を共有します。タグや TSV ログを使うとジョブごとの起動に切り替わり、`--exec`、`--timeout`、`--pool`、`--results` などとは併用できません。失敗数を終了値に反映するには `--halt never` を併用します。", "rarallel --fast --halt never echo ::: one two three", "制限付き対応"],
+    ["--fast", "run", "", "短いコマンドをまとめてシェルの起動回数を削減", "POSIX 系シェルで同じバッチのコマンドがシェルの状態を共有します。タグ、TSV ログ、対話確認（`-p`）のいずれかを使うと、ジョブごとにシェルを起動します。`--exec`、`--timeout`、`--pool`、`--results` などとは併用できません。失敗数を終了値に反映するには `--halt never` を使います。", "rarallel --fast --halt never echo ::: one two three", "制限付き対応"],
     ["--fg", "terminal", "", "セマフォのジョブを前景で実行して終了を待つ", "セマフォの空き枠を確保してコマンドを実行し、終了値を呼び出し側へ返します。Windows と対話確認付きのセマフォでは必須です。`--tmux` と併用すると専用セッションに接続します。", "rarallel --semaphore --id report --fg echo ready", "対応"],
     ["--fifo", "pipe", "", "名前付きパイプを通してブロックを渡す", "Unix で入力をブロックに分け、ジョブごとに名前付きパイプを作ってパスを `{}` に渡します。コマンド側でそのパスを開いて順に読み取ります。`--cat`、`--round-robin` とは併用できません。", "printf 'a\\nb\\nc\\n' | rarallel --fifo --block 4 'wc -l \u003c {}'", "対応"],
     ["--filter", "input", "EXPR", "条件式に合うジョブだけを選んで実行", "数値の大小、文字列の比較、剰余や正規表現の照合を使えます。複数指定するとすべての条件を満たすジョブを選びます。`001` など先頭のゼロを保つ文字列比較では式内の値を引用します。", "rarallel --filter '{} % 2 == 0' echo ::: 1 2 3 4", "制限付き対応"],
@@ -1118,9 +1201,9 @@ cargo build --locked --release</pre>
     ["--halt --halt-on-error --haltonerror", "run", "WHEN,CONDITION", "成功・失敗・完了の件数に応じて実行を停止", "`soon` は新規起動を止めて実行中の終了を待ち、`now` は実行中のジョブも停止します。条件は `fail`、`success`、`done` のいずれかで、件数や `fail=10%` のような割合を指定します。`never` で停止条件を解除します。", "rarallel -j2 --halt soon,fail=1 'test {} -gt 0' ::: 1 0 2 3", "対応"],
     ["--help -h", "config", "", "主要なオプションとコマンド例を表示", "実行形式や置換記号、入力・出力・再試行などの主要な指定を標準出力に表示して終了します。インストールした実行ファイルの使い方を端末上で確認できます。", "rarallel --help", "対応"],
     ["-I", "replace", "STRING", "入力値を埋め込む目印を別の文字列に変更", "通常の `{}` の代わりに、指定した文字列を入力値に置き換えます。コマンドの一部にも使えるので、他の単語と重ならない目印を選びます。", "rarallel -I ITEM echo 'file-ITEM.txt' ::: a b", "対応"],
-    ["--interactive -p", "terminal", "", "実行前にコマンドごとに確認を求める", "展開後のコマンドを表示し、制御端末から返答を読みます。空白を除いた先頭が `y` または `Y` なら実行し、ほかの返答や入力終了では見送ります。端末が必要で、セマフォと併用する場合は `--fg` を指定します。", "rarallel -p echo '{}' ::: alpha beta", "意図的差異"],
+    ["--interactive -p", "terminal", "", "実行前にコマンドごとに確認を求める", "`--fast` でも展開後のコマンドを 1 件ずつ表示し、制御端末から返答を読みます。空白を除いた先頭が `y` または `Y` なら実行します。ほかの返答や入力終了で見送ったジョブは、`--results` の個別ファイルを作成・上書きしません。セマフォとの併用には `--fg` が必要です。", "rarallel -p echo '{}' ::: alpha beta", "意図的差異"],
     ["--joblog-jsonl", "log", "FILE", "試行ごとの記録を JSON Lines に保存", "終了状態、連番、試行番号、割り当て、入力照合用の情報などを 1 試行につき 1 行で記録します。`-` なら標準出力に送ります。再開指定なしでは既存のログを初期化するため、履歴を使うときは `--resume-verified` などを併用します。", "rarallel --joblog-jsonl events.jsonl echo '{}' ::: A B C", "独自"],
-    ["--joblog-sqlite", "log", "FILE", "再試行を含む履歴を SQLite に保存", "データベースの `rarallel_jobs` テーブルに試行ごとの結果を保存します。`--resume-verified` の照合に利用できます。標準出力 `-` は指定できません。TSV や JSONL と併用する場合は別々のパスを指定してください。", "rarallel --joblog-sqlite jobs.db echo '{}' ::: A B C", "独自"],
+    ["--joblog-sqlite", "log", "FILE", "再試行を含む履歴を SQLite に保存", "`rarallel_jobs` テーブルに試行ごとの結果を保存します。`--resume-verified` の照合に利用できます。標準出力 `-` は指定できません。データベース本体と補助ファイル（`-wal`、`-shm`、`-journal`）の名前は、入力や他の出力先と重ならないようにしてください。", "rarallel --joblog-sqlite jobs.db echo '{}' ::: A B C", "独自"],
     ["-L", "input", "N", "最大 N 行を一つのジョブにまとめる", "正の整数で行数を指定します。通常の引数入力では空白やタブで終わる行を次の行とつなぎ、置換を含む語を各入力に対して繰り返します。`--pipe --csv` で `-L` だけを使うと引用内の改行も数えます。", "printf 'a\\nb\\nc\\n' | rarallel -k -L 2 echo 'id-{}'", "対応"],
     ["--latest-line --latestline --ll", "output", "", "各ジョブの最新の出力行だけを表示する", "端末ではジョブごとに表示行を更新し、進捗を改行や復帰文字で出す処理を追跡できます。リダイレクト時には各ジョブの最終表示を 1 回だけ出力します。標準出力と標準エラーの読取順により、最後に残る行は変わることがあります。", "rarallel --latest-line 'echo start-{}; sleep 1; echo done-{}' ::: a b", "意図的差異"],
     ["--limit", "resources", "COMMAND", "外部の判定コマンドでジョブの起動を制御する", "判定の終了値が 0 なら起動し、1 なら保留し、2 なら直近のジョブの停止を要求します。引数は空白を含めて 1 つの文字列として渡します。組み込みの `mem` と `load` は macOS・Linux 向けで、`io` は Linux のディスク統計または対応する iostat を使います。", "rarallel --limit 'test ! -e pause.flag' echo '{}' ::: a b c", "OS 制約"],
@@ -1165,36 +1248,36 @@ cargo build --locked --release</pre>
     ["--regexp --regex", "pipe", "", "パイプ入力のレコード境界を正規表現で指定する", "`--recstart` と `--recend` の文字列を Rust のバイト単位の正規表現として解釈します。先読み・後読みは使えず、境界を探すためのバッファには約 8 MiB の上限があります。", "printf 'alpha\\n\\nbeta\\n\\n' | rarallel --pipe --regexp --recend '\\n{2,}' -N1 -k head -n 1", "制限付き対応"],
     ["--remove-rec-sep --removerecsep --rrs", "pipe", "", "レコードの境界文字列を取り除いて渡す", "パイプ処理で各レコードの先頭や末尾にある区切りを取り除きます。通常の `--pipe` では処理後に空になったブロックもジョブ番号と引数を消費します。`--round-robin` では空の書き込みを飛ばします。", "printf 'a;b;c;' | rarallel --pipe --recend ';' --remove-rec-sep -N1 wc -c", "対応"],
     ["--replace -i", "replace", "[STRING]", "入力値を置き換える記号を変更する", "既定の `{}` に代わる文字列を指定し、コマンド内で入力値を埋め込む位置を示します。値を省略すると `{}` を使います。直後の語が値として扱われる場合があるため、記号を明示するには `--replace=@` の形が便利です。", "rarallel --replace=@ echo 'item-@' ::: a b c", "対応"],
-    ["--results --result --res", "log", "PATH", "ジョブの出力を個別ファイルや一覧表に保存する", "ディレクトリ指定では入力ごとに標準出力、標準エラー、連番を保存し、置換記号を含むパスでは出力先をジョブごとに変えられます。`.csv`、`.tsv`、`.json` で終わるパスは一覧表として使います。表は入力が 0 件でも、`--dry-run` でも初期化されるため、構文確認には `--check` を使ってください。", "rarallel --results results.tsv echo '{}' ::: a b c", "意図的差異"],
-    ["--resume", "log", "", "過去のログに記録済みのジョブを飛ばす", "前回と同じ入力順とコマンドで `--joblog` などのログを指定すると、成功・失敗を問わず記録済みの連番をスキップします。ディレクトリ形式の `--results` だけを使う場合は出力ファイルの有無で判定します。失敗したジョブもやり直す場合は `--resume-failed` を使います。", "rarallel --joblog jobs.tsv --resume echo '{}' ::: alpha beta", "対応"],
-    ["--resume-verified", "log", "", "入力とテンプレートを照合して再開", "`--joblog-jsonl` または `--joblog-sqlite` に記録した連番ごとの情報を照合し、成功済みのジョブを飛ばします。変更を検出した時点で停止しますが、先に実行したジョブは取り消しません。末尾の入力削除は検出できず、`--pipe` と `--pipe-part` は対象外です。", "rarallel --joblog-sqlite jobs.db --resume-verified echo '{}' ::: A B C", "独自"],
+    ["--results --result --res", "log", "PATH", "ジョブの出力を個別ファイルや一覧表に保存する", "ディレクトリ指定では入力ごとに標準出力、標準エラー、連番を保存します。置換用の引数がない `--pipe` や `--pipe-part` では、`--results out` の保存先は `out/1/`、`out/2/` のように連番で分かれます。置換記号を含むパスで保存先を指定することもできます。`.csv`、`.tsv`、`.json` の一覧表は入力 0 件や `--dry-run` でも初期化されるため、構文確認には `--check` を使ってください。", "rarallel --results results.tsv echo '{}' ::: a b c", "意図的差異"],
+    ["--resume", "log", "", "過去のログに記録済みのジョブを飛ばす", "同じ入力順とコマンドで前回のログを指定すると、成功・失敗を問わず記録済みの連番を飛ばします。ディレクトリ形式の `--results` だけを使う場合は標準出力ファイルの有無で判定します。失敗分もやり直すには `--resume-failed` を使います。`--shuf` や `--shard` との併用は終了値 255 で拒否します。", "rarallel --joblog jobs.tsv --resume echo '{}' ::: alpha beta", "対応"],
+    ["--resume-verified", "log", "", "入力とテンプレートを照合して再開", "`--joblog-jsonl` または `--joblog-sqlite` で連番ごとに入力とテンプレートを照合し、成功分を飛ばします。`{##}` や `{0#}` を使う場合は総ジョブ数も照合します。不一致で停止しますが、開始済みの処理は取り消せず、入力末尾の削除自体は検査しません。`--pipe`、`--pipe-part`、`--shuf` との併用は終了値 255 で拒否します。", "rarallel --joblog-sqlite jobs.db --resume-verified echo '{}' ::: A B C", "独自"],
     ["--retries", "run", "N", "失敗時の最大試行回数をジョブごとに指定", "初回も数えるため、`3` は最大 2 回の再試行です。既定は `1`、`0` は無制限です。`{2}` などで回数を入力から取得でき、前後の空白を除いて整数にならない値は起動前にエラーになります。", "rarallel --retries 3 test -r '{}' ::: README.md SPEC.md", "制限付き対応"],
-    ["--retry-failed --retryfailed", "log", "", "ログに残った失敗コマンドを再実行", "入力を再度指定せず、ログ内の失敗コマンドをシェルで実行します。信頼できるログだけを使ってください。`--exec` や `--pool` を使うジョブには、元のコマンドと入力に `--resume-failed` を付けます。", "rarallel --joblog jobs.tsv --retry-failed", "対応"],
+    ["--retry-failed --retryfailed", "log", "", "ログに残った失敗コマンドを再実行", "元の入力を指定せず、ログ内の失敗コマンドをシェルで実行します。信頼できるログだけを使ってください。複数のログで失敗コマンドや照合値が食い違うと、追記前に停止します。`--exec` や `--pool` を使う場合は元のコマンドと入力に `--resume-failed` を付けます。", "rarallel --joblog jobs.tsv --retry-failed", "対応"],
     ["--round-robin --roundrobin --round", "pipe", "", "複数のワーカーへブロックを順番に配信", "`--pipe` の入力を固定数のプロセスで処理し、各プロセスは自分の番が来るたびに次のブロックを読みます。起動コストの高いコマンドに便利です。並列数の動的変更、再試行、`--tee`、`--cat`、`--fifo` とは併用できません。", "printf 'a\\nb\\nc\\nd\\n' | rarallel --pipe --round-robin -j2 --block 2 --tagstring '{%}' cat", "対応"],
     ["--semaphore", "terminal", "", "別々の rarallel 呼び出しで実行枠を共有", "同じマシン、キャッシュ、セマフォ名を使うプロセス間で `-j` 個の実行枠を共有します。既定は 1 枠です。Unix では既定でバックグラウンド実行になり、Windows と対話確認付きのジョブでは `--fg` が必要です。", "rarallel --semaphore --id build -j2 --fg echo ready", "OS 制約"],
     ["--id --semaphore-name --semaphorename", "terminal", "NAME", "同じ資源を使うコマンドに共通の名前を付与", "同じ名前を指定した呼び出しが実行枠を共有し、別の名前のジョブは独立して動きます。`--id` だけでもセマフォモードになります。別の端末からも同じ枠を利用するには名前を明示してください。", "rarallel --id printer --fg echo report.pdf", "対応"],
     ["--semaphore-timeout --semaphoretimeout --st", "terminal", "TIME", "セマフォの空きを待つ時間と期限後の動作を指定", "秒数または `1m30s` などの時間を受け付けます。負の値では絶対値の時間が過ぎると実行せずに終了コード 1 を返し、正の値では上限を超えて実行を許します。既定の `0` は無期限に待ちます。", "rarallel --id printer --fg --semaphore-timeout -10 echo report.pdf", "対応"],
     ["--seqreplace", "replace", "TOKEN", "ジョブ連番を表す置換記号を変更", "`{#}` の代わりに指定した文字列を 1 始まりのジョブ連番に置き換えます。文字列は単語の一部にも一致するので、通常の引数に現れない記号を選んでください。", "rarallel --seqreplace '@N@' echo 'job-@N@' '{}' ::: red blue", "対応"],
-    ["--shard", "pipe", "COLUMN", "同じキーのレコードを同一ワーカーに集約", "`--pipe` で 1 始まりの列番号または列名を指定します。既定の区切りはカンマで、列名を使うと先頭のヘッダーはワーカーに送りません。並列数は固定で、同じキーの割り当て先は実行ごとに変わり得ます。", "printf 'key,n\\nred,1\\nblue,2\\nred,3\\n' | rarallel --pipe --shard key -j2 --tagstring '{%}' cat", "制限付き対応"],
+    ["--shard", "pipe", "COLUMN", "同じキーのレコードを同一ワーカーに集約", "`--pipe` で 1 始まりの列番号または列名を指定します。既定の区切りはカンマで、列名を使うと先頭のヘッダーはワーカーに送りません。並列数は固定です。実行ごとに割り当て先が変わり得るため、`--resume`、`--resume-failed`、`--resume-verified` との併用は終了値 255 で拒否します。", "printf 'key,n\\nred,1\\nblue,2\\nred,3\\n' | rarallel --pipe --shard key -j2 --tagstring '{%}' cat", "制限付き対応"],
     ["--shebang --hashbang", "config", "", "スクリプト自身を引数ファイルとして読み込む", "先頭オプションとして指定し、最後の引数にあるスクリプトの 1 行目を飛ばして残りを入力にします。OS がまとめて渡したオプションは引用を考慮して分割し、環境変数やコマンド置換を再展開しません。例では `tasks.txt` の 2 行目以降を順番に表示します。", "rarallel --shebang -k echo '{}' tasks.txt", "意図的差異"],
     ["--shell", "run", "PATH", "コマンドを解釈するシェルを指定", "指定を省くと `PARALLEL_SHELL`、`SHELL` の順に探し、最後に Unix では `/bin/sh`、Windows では `cmd.exe` を使います。シェルの引用規則に合わせてください。`--exec` で直接起動する場合はシェルを使いません。", "rarallel --shell /bin/sh 'echo {} | wc -c' ::: cat dog", "独自"],
     ["--shell-completion --shellcompletion", "config", "SHELL", "利用するシェル向けの補完スクリプトを出力", "`bash`、`zsh`、`powershell`、`pwsh` から選んで標準出力に生成し、対応するシェルで読み込みます。`auto` は選択したシェル名で判定し、未対応なら終了コード 255 を返します。Zsh では先に `compinit` を実行してください。", "rarallel --shell-completion zsh", "対応"],
     ["--shell-quote --shellquote --shell_quote", "output", "", "展開したコマンド全体をシェル向けに引用して表示", "ジョブを実行せず、選択したシェルに 1 引数として渡せる形で各コマンドを入力順に出力します。指定を重ねるとその回数だけ引用します。`--dry-run` を併用すると追加の引用は行いません。", "rarallel --shell-quote echo '{}' ::: 'a b' 'c d'", "対応"],
     ["--show-limits --showlimits", "config", "", "コマンド長の最大値と利用可能な長さを確認", "OS や環境から求めた上限と、`--max-chars` も考慮した実用上の上限を標準出力に表示した後、通常の処理を続けます。最大値だけを表示して終了するには `--max-line-length-allowed` を使います。", "rarallel --show-limits echo '{}' ::: sample", "OS 制約"],
-    ["--shuf", "input", "", "引数レコードを無作為に並べ替えて実行", "入力をすべて読み込み、レコードを並べ替えてから `-n` などでジョブにまとめます。`--milestone` の目印も移動します。`--shuffle` でも同じ動作になり、通常の `--pipe` とは併用できません。", "rarallel --shuf -k echo '{}' ::: A B C D", "対応"],
-    ["--shuffle", "input", "", "ジョブにまとめる前に入力順をランダム化", "`--shuf` と同じ処理を行う rarallel 独自の綴りです。入力レコードの位置をすべて集めてから順序を入れ替えるため、終端のある入力で使います。`-k` で並べる基準もシャッフル後の順番です。", "rarallel --shuffle -k echo '{}' ::: A B C D E", "独自"],
+    ["--shuf", "input", "", "引数レコードを無作為に並べ替えて実行", "入力をすべて読み込み、レコードを並べ替えてから `-n` などでジョブにまとめます。`--milestone` の目印も移動します。通常の `--pipe` とは併用できません。連番と入力の対応が変わるため、`--resume`、`--resume-failed`、`--resume-verified` との併用は終了値 255 で拒否します。", "rarallel --shuf -k echo '{}' ::: A B C D", "対応"],
+    ["--shuffle", "input", "", "ジョブにまとめる前に入力順をランダム化", "`--shuf` と同じ処理を行う rarallel 独自の綴りです。全レコードの位置を集めてから順序を入れ替えるため、終端のある入力で使います。`-k` の基準は並べ替え後の順番です。連番による再開との併用は終了値 255 で拒否します。", "rarallel --shuffle -k echo '{}' ::: A B C D E", "独自"],
     ["--silent", "output", "", "短縮指定 -v によるコマンド表示だけを抑制", "`-v` との指定順や回数にかかわらず、実行前のコマンドを標準出力に表示しません。ジョブの出力、警告、`-t` や `--verbose` の標準エラー出力、`--dry-run` の結果は残ります。", "rarallel -v --silent echo '{}' ::: red blue", "対応"],
     ["--skip-first-line --skipfirstline", "input", "", "入力の先頭行を読み飛ばして処理", "引数入力では最初の入力元の先頭レコードだけを除き、その後に空行の除外やヘッダーの読み取りを行います。`--pipe` では先頭の改行までを読み飛ばします。先頭に説明行があるデータに使えます。", "printf 'report\\nred\\nblue\\n' | rarallel --skip-first-line -k echo '{}'", "対応"],
-    ["--slotreplace", "replace", "TOKEN", "初回の実行スロットを表す置換記号を変更", "`{%}` に代わる記号を指定し、最初に割り当てられた 1 始まりのスロット番号に置き換えます。再試行時の現在の番号は環境変数 `PARALLEL_JOBSLOT` で取得できます。", "rarallel -j2 --slotreplace '@S@' echo 'slot-@S@' '{}' ::: red blue", "対応"],
+    ["--slotreplace", "replace", "TOKEN", "初回の実行スロットを表す置換記号を変更", "`{%}` に代わる記号を指定します。再試行でもコマンド、テンプレート、タグ、結果の保存先には初回のスロット番号を使います。現在の番号は環境変数 `PARALLEL_JOBSLOT` で取得できます。", "rarallel -j2 --slotreplace '@S@' echo 'slot-@S@' '{}' ::: red blue", "対応"],
     ["--sshlogin -S", "run", ":", "ローカル実行を明示する互換指定", "受け付ける値はローカルホストを表す `:` だけです。既存のスクリプトで `-S :` を使えますが、リモートホストへの SSH 接続や分散実行はできません。", "rarallel -S : echo '{}' ::: local", "意図的差異"],
     ["--summary", "output", "", "終了時に成功・失敗の内訳と所要時間を表示", "成功件数、失敗件数、再試行回数、全体の経過秒数を標準エラーへ出します。失敗時は理由別の件数も表示します。標準出力をファイルに保存する場合や、端末のないバッチ実行でも利用できます。この例では 3 件のうち 1 件を意図的に失敗させます。", "rarallel --summary 'exit {}' ::: 0 1 0", "独自"],
     ["--tag", "output", "", "各出力行の先頭に入力値を付けて識別", "ジョブの入力値とタブを行頭に加え、並列に処理した出力の由来を示します。連番や特定の列だけを表示するには `--tagstring` で書式を指定します。", "rarallel --tag wc -l '{}' ::: README.md SPEC.md", "対応"],
     ["--tag-string --tagstring", "output", "FORMAT", "出力行のラベルを置換記号で指定", "`{#}` や列名などを展開したラベルとタブを行頭に加えます。直接指定した空文字または `0` は独自ラベルを無効にし、`--tag` があれば標準のラベルを使います。置換結果が `0` の場合はそのまま表示します。", "rarallel --plus --tagstring '[{#}/{##}]' echo '{}' ::: red blue", "対応"],
-    ["--tee", "pipe", "", "同じ入力データを複数のジョブへ配信", "`--pipe` または `--pipe-part` と一緒に指定し、各ジョブに入力全体を渡します。全読者を同時起動できる引数リストでは逐次配信し、枠が不足する場合などは入力を最後まで一時保存します。`--group-by` や `--retries` とは併用できません。", "printf 'a\\nb\\n' | rarallel --pipe --tee -j2 --tag wc '{}' ::: -l -c", "制限付き対応"],
+    ["--tee", "pipe", "", "同じ入力データを複数のジョブへ配信", "各ジョブに入力全体を渡します。`--pipe` では `--header` を引数リストに適用しません。全ジョブを同時起動できる引数リストでは逐次配信します。枠が不足する場合などは入力を最後まで一時保存します。`--pipe-part` では配信するファイルのほかに引数元がなければ、標準入力から引数を読みます。`--group-by` や `--retries` とは併用できません。", "printf 'a\\nb\\n' | rarallel --pipe --tee -j2 --tag wc '{}' ::: -l -c", "制限付き対応"],
     ["--template --tmpl", "replace", "SRC=DEST", "テンプレートを展開してジョブごとにファイルを作成", "元ファイルの本文と出力先の名前にある置換記号を展開します。`--dry-run` でもファイルを作成・上書きするので、同時実行するジョブには別々の出力先を用意してください。`--cleanup` を併用すると新規ファイルだけを作り、試行後に削除します。", "rarallel --template 'config.in=config-{#}.txt' --cleanup cat 'config-{#}.txt' ::: red blue", "意図的差異"],
     ["--term-seq --termseq", "run", "SIGNAL,MS,…", "停止時のシグナルと待機時間を順に指定", "シグナル名または番号と、その後の待機時間をミリ秒単位で交互に並べます。既定は `TERM,200,TERM,100,TERM,50,KILL,25` です。Windows ではジョブオブジェクトを使って終了させるため、Unix と同じシグナル動作は保証されません。", "rarallel --timeout 5 --term-seq TERM,500,KILL,100 sleep '{}' ::: 1 2", "対応"],
     ["--timeout", "run", "TIME", "ジョブの試行ごとに制限時間を設定", "秒数、`1m30s` などの日・時・分・秒の組み合わせ、または `200%` のように完了時間の推定中央値に対する割合を指定します。割合の基準は実行中も更新されます。`0` は時間制限を解除します。", "rarallel --timeout 30s sleep '{}' ::: 1 2", "制限付き対応"],
-    ["--tmpdir --tempdir", "output", "DIR", "一時ファイルを書き込む保存先を指定", "既定は OS の一時ディレクトリです。出力バッファが上限を超えたときの退避先や、`--workdir ...` の作業場所になるため、書き込み可能で空き容量のあるディレクトリを指定してください。", "rarallel --tmpdir /tmp --buffer-limit 1K cat '{}' ::: README.md SPEC.md", "対応"],
+    ["--tmpdir --tempdir", "output", "DIR", "一時ファイルを書き込む保存先を指定", "既定は OS の一時ディレクトリです。長いレコードや出力バッファの退避、負の `--block` での入力保存、`--workdir ...` などに使います。書き込み可能で空き容量のあるディレクトリを指定してください。", "rarallel --tmpdir /tmp --buffer-limit 1K cat '{}' ::: README.md SPEC.md", "対応"],
     ["--tmux", "terminal", "", "専用の tmux セッションでジョブをウィンドウに分割", "Unix で tmux を使い、引数入力のジョブを個別のウィンドウで実行します。`--fg` を付けると専用セッションに接続できます。すべてのジョブが終わるとセッションを閉じます。", "rarallel --tmux --fg -j2 sleep '{}' ::: 3 5", "OS 制約"],
     ["--tmux-pane --tmuxpane", "terminal", "", "tmux のペインで実行中のジョブを並べて表示", "Unix の専用 tmux セッション内で画面を分割し、複数のジョブを同時に確認できます。引数入力で使い、すべてのジョブの終了後にセッションを閉じます。", "rarallel --tmux-pane --fg -j2 sleep '{}' ::: 3 5", "OS 制約"],
     ["--total-jobs --totaljobs --total", "output", "N", "進捗計算や置換に使うジョブ総数を明示", "進捗率や `--plus` の `{##}` に使う総数を与え、事前集計を省きます。処理する件数を制限する指定ではありません。入力を先に数えられないパイプ処理でも、総数が分かっている場合に使えます。", "printf 'a\\nb\\n' | rarallel -k --plus --total-jobs 2 echo '{#}/{##}' '{}'", "対応"],
@@ -1411,7 +1494,7 @@ cargo build --locked --release</pre>
       $('#toggle-demo span').textContent=label;
       $('#toggle-demo use').setAttribute('href',playing ? '#pause' : '#play');
       paintDemo();
-      if (!playing || demoPanel.hidden || !demoInView || document.hidden || $('#start').open) return;
+      if (!playing || demoPanel.hidden || !demoInView || document.hidden || $('dialog[open]')) return;
       // Keep the final summary visible for three real seconds, regardless of speed.
       if (position===duration) {
         replayTimer=setTimeout(()=>{position=0; syncPlayer()},3000);
@@ -1443,7 +1526,8 @@ cargo build --locked --release</pre>
       demoInView=entry.intersectionRatio>=0.2;
       syncPlayer();
     },{threshold:0.2}).observe($('.run-grid'));
-    new MutationObserver(syncPlayer).observe($('#start'),{attributes:true,attributeFilter:['open']});
+    const dialogObserver = new MutationObserver(syncPlayer);
+    for (const modal of all('dialog')) dialogObserver.observe(modal,{attributeFilter:['open']});
 
     // The command, sample output and simulated schedule always refer to the same example.
     const examples = {
@@ -1578,56 +1662,149 @@ cargo build --locked --release</pre>
       $('#pair-note').textContent = note;
     }
     switches('[data-pair]',showPairs);
-    // Median times in milliseconds from docs/benchmarks.md, GNU then rarallel.
-    const measurements = [
-      ['-j1 true ::: x を 1 回実行', 101.71, 8.85],
-      ['1,000 行を 4 並列で処理（-j4 true）', 3526.74, 908.23],
-      ['16 MiB を 4 並列で転送（--pipe --block 1M cat）', 399.42, 90.34]
-    ];
+    // Workload, -j, GNU and rarallel median times in ms from docs/benchmarks.md.
+    const measurements = {
+      cksum: ['64 KiB のファイル 256 件を 1 件ずつ検査（cksum）', 4, 990.35, 356.33],
+      batch: ['64 KiB のファイル 256 件を 16 件ずつ検査（-n16 cksum）', 4, 164.03, 41.28],
+      gzip: ['4 MiB のログ 16 本を個別に圧縮（gzip）', 4, 413.23, 298.52],
+      render: ['CSV の描画条件から PNG を 12 枚生成（448 × 448）', 4, 1543.37, 1426.65],
+      pipe: ['標準入力から HTTP 5xx の行を抽出（64 MiB・--pipe）', 4, 1052.38, 456.01],
+      'pipe-part': ['ファイルから HTTP 5xx の行を抽出（64 MiB・--pipe-part）', 4, 709.42, 456.52],
+      startup: ['ツールを起動して echo を 1 回実行', 1, 92.30, 7.83],
+      short: ['1,000 件の ID を echo で 1 件ずつ入力順に出力（-k）', 4, 3250.60, 845.32]
+    };
     function showBench({bench}) {
-      const [work,gnu,rust] = measurements[bench];
+      const [work,parallelism,gnu,rust] = measurements[bench];
       const ms = n => n.toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2}) + ' ms';
-      $('#multiple').textContent = (gnu/rust).toFixed(1);
+      $('#multiple').textContent = (gnu/rust).toFixed(2);
+      $('#bench-jobs').textContent = parallelism + ' 並列';
       $('#workload').textContent = work;
       $('#rust-ms').textContent = ms(rust);
       $('#gnu-ms').textContent = ms(gnu);
       $('.fast').style.width = rust/gnu*100 + '%';
     }
     switches('[data-bench]',showBench);
-    showBench({bench:1});
+    showBench($('[data-bench][aria-pressed="true"]').dataset);
 
-    // The quick start has its own hash so it can be linked to directly.
+    // The browser may withhold the CPU type. In particular, MacIntel also appears on Apple Silicon.
+    async function recommendDownload() {
+      const data = navigator.userAgentData;
+      const os = data?.platform || navigator.platform;
+      if (data?.mobile || /Android|CrOS|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+          (/^Mac/i.test(os) && navigator.maxTouchPoints > 1)) return;
+      let hints;
+      try {
+        hints = await data?.getHighEntropyValues?.(['architecture','bitness']);
+      } catch {}
+      let cpu;
+      if (hints?.architecture) {
+        if (hints.bitness !== '64') return;
+        if (hints.architecture === 'arm') cpu = 'arm64';
+        if (hints.architecture === 'x86') cpu = 'x64';
+      } else if (/arm64|aarch64/i.test(navigator.platform + ' ' + navigator.userAgent)) {
+        cpu = 'arm64';
+      } else if (/Linux x86_64/i.test(navigator.platform) || /Win64; x64/i.test(navigator.userAgent)) {
+        cpu = 'x64';
+      }
+      const system = /^Mac/i.test(os) ? 'macos' : /^Win/i.test(os) ? 'windows' : /^Linux/i.test(os) ? 'linux' : '';
+      if (!system || !cpu) return;
+      const match = $('.asset[data-asset^="' + system + '-' + cpu + '"]');
+      if (match) match.querySelector('strong').after(element('span','recommended','おすすめ'));
+    }
+
+    const downloads = all('#download .asset');
+    const checksums = $('#checksums');
+    const downloadStatus = $('#download-status');
+    let loadingDownloads = false;
+    async function loadDownloads() {
+      if (loadingDownloads || checksums.hasAttribute('href')) return;
+      loadingDownloads = true;
+      downloadStatus.textContent = '配布ファイルを確認しています…';
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      try {
+        // /latest skips prereleases. Only offer a complete set from a single public tag.
+        const response = await fetch('https://api.github.com/repos/shuichi/rarallel/releases?per_page=10',
+          {signal:controller.signal, credentials:'omit', referrerPolicy:'no-referrer'});
+        if (!response.ok) throw new Error('GitHub Releases ' + response.status);
+        const releases = await response.json();
+        for (const release of releases.sort((a,b) => Date.parse(b.published_at) - Date.parse(a.published_at))) {
+          const tag = release.tag_name;
+          if (release.draft || !release.published_at || !/^v\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(tag)) continue;
+          const assets = release.assets.filter(file => file.state === 'uploaded' && file.size > 0);
+          const names = downloads.map(link => 'rarallel-' + tag.slice(1) + '-' + link.dataset.asset);
+          names.push('SHA256SUMS');
+          const files = names.map(name => assets.find(file => file.name === name));
+          if (!files.every(Boolean)) continue;
+          const base = 'https://github.com/shuichi/rarallel/releases/download/' + tag + '/';
+          downloads.forEach((link,i) => {
+            link.href = base + files[i].name;
+            link.title = files[i].name;
+            const size = (files[i].size / 1e6).toFixed(1) + ' MB · ';
+            link.querySelector('.format').prepend(element('span','extra',size));
+          });
+          checksums.href = base + 'SHA256SUMS';
+          checksums.hidden = false;
+          $('#download-help').hidden = false;
+          downloadStatus.textContent = 'rarallel ' + tag + (release.prerelease ? '（プレリリース）' : '');
+          recommendDownload();
+          return;
+        }
+        downloadStatus.textContent = releases.some(release => !release.draft && release.published_at)
+          ? '配布ファイル一式を確認できませんでした。GitHub Releases で公開状況をご確認ください。'
+          : '配布ファイルは準備中です。今すぐ試すには、ソースからビルドしてください。';
+      } catch {
+        downloadStatus.textContent = '配布状況を取得できませんでした。GitHub Releases でご確認ください。';
+        const retry = element('button','','再試行');
+        retry.onclick = loadDownloads;
+        downloadStatus.append(' ',retry);
+      } finally {
+        clearTimeout(timeout);
+        loadingDownloads = false;
+      }
+    }
+
+    // Both dialogs support direct links and browser navigation.
     const dialog = $('#start');
     function showCommands({env}) {
       const windows = env === 'windows';
       const binary = windows ? '.\\target\\release\\rarallel.exe' : './target/release/rarallel';
       all('#try .binary').forEach(node => node.textContent = binary);
       $('#platform-note').textContent = windows ?
-        'Windows ARM64 ネイティブ版で動作確認済みです。Windows x64 の実機検証は未実施です。' :
+        'Windows 11 ARM64 で ARM64 版と x64 版（エミュレーション）を確認済みです。x64 実機での検証は未実施です。' :
         'Apple Silicon 搭載の macOS で実行試験済みです。Linux x64 と WSL の実機検証は未実施です。';
       resetCopy($('[data-copy="try"]'));
     }
     switches('[data-env]',showCommands);
     function route() {
-      if (location.hash === '#start') {
-        if (!dialog.open) dialog.showModal();
-      } else if (dialog.open) dialog.close();
+      if (!dialog.showModal) return;
+      const current = $('dialog[open]');
+      const next = all('dialog').find(modal => location.hash === '#' + modal.id);
+      if (current && current !== next) current.close();
+      if (next && !next.open) {
+        next.showModal();
+        if (next.id === 'download') loadDownloads();
+      }
     }
-    $('a[href="#start"]').onclick = event => {
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    for (const link of all('a[aria-haspopup="dialog"]')) link.onclick = event => {
+      if (!dialog.showModal || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      history.pushState({quickstart:true},'', '#start');
+      const hash = '#' + link.getAttribute('aria-controls');
+      if ($('dialog[open]')) history.replaceState(history.state,'',hash);
+      else history.pushState({dialog:true},'',hash);
       route();
     };
-    $('#dismiss').onclick = () => dialog.close();
-    dialog.onclick = e => {
-      if (e.target === dialog) dialog.close();
-    };
-    dialog.onclose = () => {
-      if (location.hash !== '#start') return;
-      if (history.state?.quickstart) history.back();
-      else history.replaceState(null,'', location.pathname + location.search);
-    };
+    for (const modal of all('dialog')) {
+      modal.querySelector('.dialog-head button').onclick = () => modal.close();
+      modal.onclick = e => {
+        if (e.target === modal) modal.close();
+      };
+      modal.onclose = () => {
+        if (location.hash !== '#' + modal.id || modal.open) return;
+        if (history.state?.dialog) history.back();
+        else history.replaceState(null,'', location.pathname + location.search);
+      };
+    }
     window.addEventListener('hashchange', route);
 
     // Also support local files and browsers without the asynchronous Clipboard API.

@@ -1,8 +1,11 @@
 //! Job-local directory creation must not change the runner's current directory.
+#[path = "common/bounded.rs"]
+mod bounded;
+
 use std::{
     fs,
     path::Path,
-    process::{Command, Output, Stdio},
+    process::{Command, Output},
 };
 use tempfile::tempdir;
 
@@ -20,10 +23,8 @@ fn invoke(root: &Path, program: &Path, args: &[&str]) -> Output {
         .env("PARALLEL_HOME", root)
         .env("LC_ALL", "C")
         .args(["--plain", "-j1", "-k"])
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .unwrap()
+        .args(args);
+    bounded::run(cmd, b"")
 }
 
 #[test]
@@ -156,6 +157,96 @@ fn temporary_workdir_lives_until_exit_and_is_private() {
         &["--semaphore", "--bg", "--wd", "...", "true"],
     );
     assert_eq!(bg.status.code(), Some(255), "{bg:?}");
+}
+
+#[cfg(unix)]
+fn retry_with_slot_template(program: &Path) -> Output {
+    let tmp = tempdir().unwrap();
+    fs::write(tmp.path().join("body"), b"{#} {%}\n").unwrap();
+    // Keep slot 1 occupied until both jobs start, then free it before job 2
+    // retries. Cleanup prevents a stale first-attempt file masking a mismatch.
+    invoke(
+        tmp.path(),
+        program,
+        &[
+            "-j2",
+            "--retries",
+            "2",
+            "--template",
+            "body=data-{%}",
+            "--cleanup",
+            "--tagstring",
+            "{%}",
+            "if test {#} = 1; then \
+                for i in 1 2 3 4 5 6 7 8 9 10; do test -d once && break; sleep 0.05; done; \
+             elif mkdir once 2>/dev/null; then sleep 0.3; exit 1; fi; cat data-{%}",
+            ":::",
+            "a",
+            "b",
+        ],
+    )
+}
+
+#[cfg(unix)]
+#[test]
+fn retry_keeps_original_slot_in_template_path_body_and_tag() {
+    let out = retry_with_slot_template(Path::new(BIN));
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, b"1\t1 1\n2\t2 2\n");
+    assert!(out.stderr.is_empty(), "{out:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn retry_keeps_result_and_workdir_names_but_logs_the_current_slot() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    let out = invoke(
+        root,
+        Path::new(BIN),
+        &[
+            "-j2",
+            "--retries",
+            "2",
+            "--joblog-jsonl",
+            "history",
+            "--workdir",
+            "wd-{%}",
+            "--results",
+            "out/{#}-{%}/",
+            "if test {#} = 1; then \
+            for n in 1 2 3 4 5 6 7 8 9 10; do test -d ../once && break; sleep 0.05; done; \
+         elif mkdir ../once 2>/dev/null; then sleep 0.3; exit 1; fi; \
+         echo {%} \"$PARALLEL_JOBSLOT\"; basename \"$PWD\"",
+            ":::",
+            "a",
+            "b",
+        ],
+    );
+    assert!(out.status.success(), "{out:?}");
+    let history = fs::read_to_string(root.join("history")).unwrap();
+    let slots = history
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+        .filter(|row| row["seq"] == 2)
+        .map(|row| row["slot"].as_u64().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(slots, [2, 1]);
+    assert_eq!(
+        fs::read(root.join("out/2-2/stdout")).unwrap(),
+        b"2 1\nwd-2\n"
+    );
+    assert!(!root.join("out/2-1").exists());
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires GNU Parallel 20261222"]
+fn gnu_retry_with_slot_template() {
+    let gnu = std::env::var_os("GNU_PARALLEL").unwrap_or_else(|| "parallel".into());
+    let reference = retry_with_slot_template(Path::new(&gnu));
+    assert!(reference.status.success(), "{reference:?}");
+    assert_eq!(retry_with_slot_template(Path::new(BIN)), reference);
 }
 
 #[cfg(unix)]

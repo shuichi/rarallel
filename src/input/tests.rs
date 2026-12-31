@@ -179,7 +179,7 @@ fn csv_rejects_malformed_quotes_without_accepting_a_partial_record() {
         };
         let cols = Columns::new(&opts).unwrap();
         let input = BufReader::new(Box::new(Cursor::new(malformed.as_bytes())) as Box<dyn Read>);
-        let mut table = Table::new(input, &opts, &cols).unwrap();
+        let mut table = Table::new(input, &opts, &cols);
         let err = table.record(&opts, &cols).unwrap_err();
         assert!(err.to_string().contains("CSV"), "{malformed:?}: {err}");
     }
@@ -333,7 +333,7 @@ fn count_jobs_replays_large_batches_and_reuses_headers() {
             .unwrap();
     }
     drop(source);
-    count_jobs(incoming, tx, total).unwrap();
+    count_jobs(incoming, tx, total, None).unwrap();
     assert_eq!(count.blocking_recv().unwrap(), 20);
     for seq in 1..=20 {
         let job = rx.blocking_recv().unwrap();
@@ -357,12 +357,12 @@ fn counting_rejects_pipe_payloads_and_stops_on_closed_output() {
             payload: Some(Payload::Bytes(bytes::Bytes::from_static(b"x"))),
         })
         .unwrap();
-    assert!(count_jobs(incoming, tx, total).is_err());
+    assert!(count_jobs(incoming, tx, total, None).is_err());
     let (_source, incoming) = tokio::sync::mpsc::channel(1);
     let (tx, rx) = tokio::sync::mpsc::channel(1);
     drop(rx);
     let (total, count) = tokio::sync::oneshot::channel();
-    count_jobs(incoming, tx, total).unwrap();
+    count_jobs(incoming, tx, total, None).unwrap();
     assert!(count.blocking_recv().is_err());
 }
 

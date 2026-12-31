@@ -21,7 +21,6 @@ use tokio_util::sync::CancellationToken;
 
 pub struct Task {
     pub index: usize,
-    pub original_slot: Option<usize>,
     pub temp: Option<tempfile::TempDir>,
     pub job: Job,
     pub attempt: Attempt,
@@ -53,8 +52,7 @@ impl Task {
             } else {
                 None
             };
-            let original = *self.original_slot.get_or_insert(a.slot);
-            self.argv = template::render(&o.template, &self.job, original, &a.resources)?;
+            self.argv = template::render(&o.template, &self.job, a.original_slot, &a.resources)?;
             if payload.is_some() {
                 self.job.payload = payload;
             }
@@ -229,7 +227,7 @@ async fn materialize<'a>(task: &Task, o: &'a Options) -> Result<Option<Generated
         template::expand(
             &o.template,
             &task.job,
-            task.attempt.slot,
+            task.attempt.original_slot,
             &task.attempt.resources,
             s,
         )
@@ -277,7 +275,7 @@ pub async fn run(
     let workdir = crate::workdir::prepare(
         &o,
         &task.job,
-        task.original_slot.unwrap_or(task.attempt.slot),
+        task.attempt.original_slot,
         &task.attempt.resources,
     )?;
     let _generated = materialize(&task, &o).await?;
@@ -327,7 +325,7 @@ pub async fn run(
         let value = template::expand(
             &o.template,
             &task.job,
-            task.attempt.slot,
+            task.attempt.original_slot,
             &task.attempt.resources,
             expr,
         )?;
@@ -348,7 +346,7 @@ pub async fn run(
             template::expand(
                 &o.template,
                 &task.job,
-                task.attempt.slot,
+                task.attempt.original_slot,
                 &task.attempt.resources,
                 s,
             )

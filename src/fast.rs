@@ -10,9 +10,9 @@ use std::{path::Path, sync::Arc};
 use tokio::sync::{mpsc, oneshot};
 
 // A shell batch is opaque to the scheduler. Use ordinary jobs when we need
-// per-job streams or TSV rows, retaining --fast's exit status policy.
+// per-job confirmation, streams or TSV rows, retaining --fast's exit policy.
 pub fn batched(o: &Options) -> bool {
-    o.fast && o.tag.is_none() && o.logs.joblog.is_none()
+    o.fast && !o.terminal.interactive && o.tag.is_none() && o.logs.joblog.is_none()
 }
 
 pub fn validate(o: &Options) -> Result<()> {

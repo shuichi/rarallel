@@ -1,10 +1,10 @@
 //! Build one logical record per consecutive run of equal column values.
 //! The original bytes (including line endings and CSV quoting) go to workers.
-use super::{Block, IN_MEMORY, InputOptions, Payload, Record, Records, payload};
+use super::{Block, IN_MEMORY, InputOptions, Payload, Record, Records, payload, spool};
 use crate::{field_regex::FieldRegex, input::visit_fields};
 use anyhow::{Context, Result, ensure};
 use std::io::{BufRead, BufReader, Read, Seek};
-use tempfile::{SpooledTempFile, spooled_tempfile};
+use tempfile::SpooledTempFile;
 
 pub(in crate::input) fn validate_group_by(opts: &InputOptions) -> Result<()> {
     let Some(key) = opts.group_by.as_deref() else {
@@ -189,7 +189,7 @@ pub(super) fn collect<R: Read, F: FnMut(Payload) -> bool>(
     let split = ColumnSplit::new(opts)?;
     let index = split.index(column, batch.header)?;
     let mut previous: Option<Vec<u8>> = None;
-    let mut data = spooled_tempfile(IN_MEMORY);
+    let mut data = spool(IN_MEMORY, opts.tmpdir.as_deref());
     let mut len = 0usize;
     if opts.pipepart && opts.header.is_none() && !batch.header.is_empty() {
         use std::io::Write;
@@ -205,7 +205,7 @@ pub(super) fn collect<R: Read, F: FnMut(Payload) -> bool>(
             if !batch.push(group(data, len)?)? {
                 return Ok(());
             }
-            data = spooled_tempfile(IN_MEMORY);
+            data = spool(IN_MEMORY, opts.tmpdir.as_deref());
             len = 0;
         }
         previous = Some(key);

@@ -1,12 +1,15 @@
 //! GNU 20261222 pipe boundaries, read timers and fixed-worker routing.
 #![cfg(unix)]
+#[path = "common/bounded.rs"]
+mod bounded;
+
 use std::{
     env, fs,
-    io::Write,
     path::{Path, PathBuf},
-    process::{Command, Output, Stdio},
+    process::{Command, Output},
     time::{Duration, Instant},
 };
+use tokio::io::AsyncWriteExt;
 
 const BIN: &str = env!("CARGO_BIN_EXE_rarallel");
 const PRINT: &str = r"printf '{#}:'; tr '\n' .; echo";
@@ -45,10 +48,7 @@ fn command(program: &Path, dir: &Path) -> Command {
         .env("PARALLEL_HOME", dir)
         .env("PARALLEL_SHELL", "/bin/sh")
         .env("LC_ALL", "C")
-        .args(["--plain", "-kj2"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .args(["--plain", "-kj2"]);
     let csv = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/Text-CSV-2.06/lib");
     if program != Path::new(BIN) && csv.is_dir() {
         command.env("PERL5LIB", csv);
@@ -68,16 +68,9 @@ fn run(program: &Path, args: &[&str], data: &[u8]) -> Output {
     if args.contains(&"--pipe-part") {
         fs::write(tmp.path().join("input"), data).unwrap();
     }
-    let mut child = command(program, tmp.path()).args(args).spawn().unwrap();
-    let mut input = child.stdin.take().unwrap();
-    std::thread::scope(|scope| {
-        let writer = scope.spawn(move || input.write_all(data));
-        let result = child.wait_with_output().unwrap();
-        if result.status.success() {
-            writer.join().unwrap().unwrap();
-        }
-        result
-    })
+    let mut cmd = command(program, tmp.path());
+    cmd.args(args);
+    bounded::run(cmd, data)
 }
 
 fn success(output: Output) -> Vec<u8> {
@@ -200,41 +193,41 @@ fn spilled_csv_can_use_a_complete_key_before_an_oversized_field() {
 
 fn live_tee(program: &Path) -> Vec<u8> {
     let tmp = tempfile::tempdir().unwrap();
-    let mut child = command(program, tmp.path())
-        .args([
-            "--pipe",
-            "--tee",
-            "--bt",
-            "1",
-            r#"read line && echo "$line" > ready-{1}; printf '{1}/{2}:'; cat"#,
-            ":::",
-            "a",
-            "b",
-            ":::+",
-            "x",
-            "y",
-        ])
-        .spawn()
-        .unwrap();
-    let mut input = child.stdin.take().unwrap();
-    input.write_all(b"first\n").unwrap();
-    let started = Instant::now();
-    let ready = || {
-        ["ready-a", "ready-b"]
-            .iter()
-            .all(|name| fs::read(tmp.path().join(name)).is_ok_and(|bytes| bytes == b"first\n"))
-    };
-    while !ready()
-        && started.elapsed() < Duration::from_secs(8)
-        && child.try_wait().unwrap().is_none()
-    {
-        std::thread::sleep(Duration::from_millis(25));
-    }
-    let streamed = ready();
-    let _ = input.write_all(b"second\n");
-    drop(input);
-    let output = success(child.wait_with_output().unwrap());
-    assert!(streamed, "{} waited for EOF", program.display());
+    let mut cmd = command(program, tmp.path());
+    cmd.args([
+        "--pipe",
+        "--tee",
+        "--bt",
+        "1",
+        r#"read line && echo "$line" > ready-{1}; printf '{1}/{2}:'; cat"#,
+        ":::",
+        "a",
+        "b",
+        ":::+",
+        "x",
+        "y",
+    ]);
+    let mut started = false;
+    let output = success(bounded::with_input(
+        cmd,
+        bounded::LIMIT,
+        async |mut input| {
+            input.write_all(b"first\n").await?;
+            let start = Instant::now();
+            let ready = || {
+                ["ready-a", "ready-b"].iter().all(|name| {
+                    fs::read(tmp.path().join(name)).is_ok_and(|bytes| bytes == b"first\n")
+                })
+            };
+            while !ready() && start.elapsed() < Duration::from_secs(8) {
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+            started = ready();
+            let _ = input.write_all(b"second\n").await;
+            Ok(())
+        },
+    ));
+    assert!(started, "{} waited for EOF", program.display());
     output
 }
 

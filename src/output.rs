@@ -353,14 +353,20 @@ pub fn end(
     mut err: Capture,
     table: Option<&mut crate::results::TableWriter>,
 ) -> Result<Option<u8>> {
-    let expand = |s: &std::ffi::OsStr| template::expand(&o.template, job, a.slot, &a.resources, s);
+    // Declining a command must not replace a result file or mark a directory
+    // complete for --resume. Tables and job logs still record its status.
+    if a.reason.as_deref() == Some("skipped") && table.is_none() {
+        return Ok(None);
+    }
+    let expand =
+        |s: &std::ffi::OsStr| template::expand(&o.template, job, a.original_slot, &a.resources, s);
     let tag = o.tag.as_deref().map(expand).transpose()?.map(|s| raw(&s));
     if let Some(name) = &o.results
         && (!o.logs.dry_run || table.is_some())
     {
         // An ordered job may be published long after its command finishes.
         // A newer job must not be using its result paths as templates.
-        let _reservation = if table.is_none() && !o.templates.is_empty() {
+        let _reservation = if table.is_none() {
             Some(crate::results::reserve(o, job, a, vec![])?)
         } else {
             None
@@ -372,7 +378,7 @@ pub fn end(
         };
         crate::results::save(
             &expanded,
-            crate::results::Layout::new(&o.input, &expanded != name, tag.as_deref()),
+            crate::results::Layout::for_job(o, &expanded != name, tag.as_deref()),
             job,
             a,
             &mut out.reader,

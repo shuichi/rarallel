@@ -183,6 +183,44 @@ class TerminalTests(unittest.TestCase):
         rows = (self.root / "log").read_bytes().splitlines()[1:]
         self.assertEqual([row.split(b"\t")[6] for row in rows], [b"-2", b"0"])
 
+    def test_decline_does_not_publish_individual_results(self):
+        source = self.root / "args"
+        source.write_bytes(b"args\n")
+        args = ["-p", "--results", "{}", "echo", "::::", "args"]
+        # GNU 20261222 replaces the argument file even when declined.
+        # A refusal must leave the file and the completion marker untouched.
+        for reply, expected in [(b"n\n", 1), (b"y\n", 255)]:
+            code, text = self.tty(args, [(b"?...", reply)])
+            self.assertEqual(code, expected, text)
+            self.assertEqual(source.read_bytes(), b"args\n")
+            self.assertFalse((self.root / "args.seq").exists())
+            self.assertFalse((self.root / "args.err").exists())
+        code, text = self.tty(["-p", "--results", "out", "echo", ":::", "one"],
+                              [(b"?...", b"n\n")])
+        self.assertEqual(code, 1, text)
+        self.assertFalse((self.root / "out").exists())
+        scratch = self.root / "scratch"
+        scratch.mkdir()
+        code, text = self.tty(["-p", "--files", "--tmpdir", "scratch", "echo", ":::", "one"],
+                              [(b"?...", b"n\n")])
+        self.assertEqual(code, 1, text)
+        self.assertEqual(list(scratch.iterdir()), [])
+        code, text = self.tty(["-p", "--results", "out.tsv", "echo", ":::", "one"],
+                              [(b"?...", b"n\n")])
+        self.assertEqual(code, 1, text)
+        row = (self.root / "out.tsv").read_bytes().splitlines()[1]
+        self.assertEqual(row.split(b"\t")[6], b"-2")
+
+    def test_fast_confirms_each_command(self):
+        code, text = self.tty(
+            ["--fast", "-p", "-j1", "touch {}", ":::", "one", "two"],
+            [(b"?...", b"y\n"), (b"?...", b"n\n")])
+        self.assertEqual(code, 0, text)
+        self.assertIn(b"touch one ?...", text)
+        self.assertIn(b"touch two ?...", text)
+        self.assertTrue((self.root / "one").is_file())
+        self.assertFalse((self.root / "two").exists())
+
     def test_semaphore_confirmation_releases_declined_slot(self):
         flags = ["--semaphore", "--id", "answer", "-p", "--semaphore-timeout", "-2"]
         code, text = self.tty([*flags, "--bg", "touch unexpected"])

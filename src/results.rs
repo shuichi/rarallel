@@ -11,7 +11,7 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use same_file::Handle;
-use tempfile::{NamedTempFile, spooled_tempfile};
+use tempfile::NamedTempFile;
 
 use crate::{
     cli::Options,
@@ -64,7 +64,13 @@ fn key(path: &Path) -> PathBuf {
 }
 
 fn same_path(a: &Path, b: &Path) -> bool {
-    a == b || key(a) == key(b)
+    let (left, right) = (key(a), key(b));
+    a == b || left == right
+        // There is no file ID for a future output, e.g. a SQLite WAL.
+        // Reserve case variants together on default macOS volumes.
+        || cfg!(target_os = "macos")
+            && left.as_os_str().eq_ignore_ascii_case(right.as_os_str())
+            && !a.exists() && !b.exists()
         // Hard links have unrelated canonical paths. Never open a pipe or
         // device to compare identities.
         || a.is_file() && b.is_file() && same_file::is_same_file(a, b).unwrap_or(false)
@@ -83,6 +89,15 @@ fn fixed_outputs(o: &Options) -> Vec<PathBuf> {
     .flatten()
     .filter(|p| p != Path::new("-"))
     .collect::<Vec<_>>();
+    if let Some(db) = &o.logs.sqlite {
+        // SQLite can create, overwrite and unlink these files when opening
+        // the database, even before the first job has read its arguments.
+        for suffix in ["-wal", "-shm", "-journal"] {
+            let mut sidecar = db.as_os_str().to_owned();
+            sidecar.push(suffix);
+            files.push(sidecar.into());
+        }
+    }
     if let Some(table) = o
         .results
         .as_deref()
@@ -91,6 +106,21 @@ fn fixed_outputs(o: &Options) -> Vec<PathBuf> {
         files.push(table.into());
     }
     files
+}
+
+// Unix outputs can be writable without being readable. Comparing metadata
+// avoids opening a write-only file just to check it against redirected stdin.
+#[cfg(unix)]
+fn same_stdin(path: &Path) -> io::Result<bool> {
+    use std::os::unix::fs::MetadataExt;
+    let input = Handle::stdin()?.as_file().metadata()?;
+    let output = path.metadata()?;
+    Ok(input.dev() == output.dev() && input.ino() == output.ino())
+}
+
+#[cfg(not(unix))]
+fn same_stdin(path: &Path) -> io::Result<bool> {
+    Ok(Handle::stdin()? == Handle::from_path(path)?)
 }
 
 fn validate_paths(o: &Options, outputs: &[PathBuf], fixed: &[PathBuf]) -> Result<()> {
@@ -123,16 +153,10 @@ fn validate_paths(o: &Options, outputs: &[PathBuf], fixed: &[PathBuf]) -> Result
                 source.display()
             );
         }
-        if path.is_file()
-            && (o.input.pipe
-                || o.input.sources.is_empty()
-                || o.input
-                    .sources
-                    .iter()
-                    .any(|s| matches!(s.kind, SourceKind::Stdin)))
-        {
+        // Explicit argument sources can leave stdin for the first child.
+        if path.is_file() {
             ensure!(
-                Handle::stdin()? != Handle::from_path(path)?,
+                !same_stdin(path)?,
                 "output {} would overwrite standard input",
                 path.display()
             );
@@ -156,6 +180,15 @@ pub(crate) fn validate(o: &Options) -> Result<()> {
         );
     }
     let mut outputs = fixed_outputs(o);
+    // Opening one destination could create the target of another dangling
+    // link, e.g. a TSV symlink pointing at a not-yet-created SQLite WAL.
+    for path in &outputs {
+        ensure!(
+            !path.is_symlink() || path.try_exists()?,
+            "cannot resolve output symlink {}",
+            path.display()
+        );
+    }
     outputs.extend(o.templates.iter().map(|(name, _)| PathBuf::from(name)));
     validate_paths(o, &outputs, &[])
 }
@@ -195,9 +228,14 @@ pub(crate) fn reserve<'a>(
         .as_deref()
         .filter(|n| !is_table(n) && !o.logs.dry_run)
     {
-        let expanded =
-            crate::template::expand(&o.template, job, attempt.slot, &attempt.resources, name)?;
-        let layout = Layout::new(&o.input, expanded != name, None);
+        let expanded = crate::template::expand(
+            &o.template,
+            job,
+            attempt.original_slot,
+            &attempt.resources,
+            name,
+        )?;
+        let layout = Layout::for_job(o, expanded != name, None);
         // --results DIR accepts duplicate input values. Publication in a
         // plain directory is already serialized by the output writer.
         exclusive |= layout.pattern;
@@ -283,6 +321,8 @@ pub struct Layout<'a> {
     pattern: bool,
     columns: usize,
     tag: Option<&'a [u8]>,
+    tmpdir: Option<&'a Path>,
+    temporary_arg: bool,
 }
 
 impl<'a> Layout<'a> {
@@ -298,6 +338,16 @@ impl<'a> Layout<'a> {
             pattern,
             columns,
             tag,
+            tmpdir: None,
+            temporary_arg: false,
+        }
+    }
+
+    pub(crate) fn for_job(o: &'a Options, pattern: bool, tag: Option<&'a [u8]>) -> Self {
+        Self {
+            tmpdir: Some(&o.tmpdir),
+            temporary_arg: o.cat || o.fifo,
+            ..Self::new(&o.input, pattern, tag)
         }
     }
 }
@@ -379,7 +429,11 @@ fn column_name(job: &Job, n: usize, default_prefix: &str) -> String {
 
 fn paths(name: &OsStr, layout: &Layout<'_>, job: &Job) -> Files {
     let mut path = PathBuf::from(name);
-    if !layout.pattern {
+    if !layout.pattern && job.payload.is_some() && (job.args.is_empty() || layout.temporary_arg) {
+        // A pipe block without arguments has no column path. The temporary
+        // names supplied by --cat and --fifo also change on every run.
+        path.push(job.seq.to_string());
+    } else if !layout.pattern {
         let width = layout.columns.max(job.headers.len());
         let width = if width == 0 {
             job.args.len().max(1)
@@ -463,7 +517,7 @@ pub fn save(
         };
         match output.kind {
             Table::Json => row.json(writer)?,
-            Table::Delimited(sep) => row.delimited(writer, sep, output.first)?,
+            Table::Delimited(sep) => row.delimited(writer, sep, output.first, layout.tmpdir)?,
         }
         writer.flush()?;
         output.first = false;
@@ -573,7 +627,13 @@ impl Row<'_> {
         out.write_all(b" }\n")
     }
 
-    fn delimited(self, out: &mut dyn Write, sep: u8, first: bool) -> io::Result<()> {
+    fn delimited(
+        self,
+        out: &mut dyn Write,
+        sep: u8,
+        first: bool,
+        tmpdir: Option<&Path>,
+    ) -> io::Result<()> {
         if first {
             let mut names = [
                 "Seq",
@@ -618,7 +678,7 @@ impl Row<'_> {
         }
         for stream in [self.stdout, self.stderr] {
             out.write_all(&[sep])?;
-            delimited_stream(out, sep, stream)?;
+            delimited_stream(out, sep, stream, tmpdir)?;
         }
         out.write_all(b"\n")
     }
@@ -676,8 +736,13 @@ fn delimited_field(out: &mut dyn Write, sep: u8, value: &[u8]) -> io::Result<()>
 
 // Quoting can be decided by the last byte of a very large output. Keep only
 // the undecided prefix, with a bounded in-memory budget, then stream the rest.
-fn delimited_stream(out: &mut dyn Write, sep: u8, input: &mut dyn Read) -> io::Result<()> {
-    let mut prefix = spooled_tempfile(64 * 1024);
+fn delimited_stream(
+    out: &mut dyn Write,
+    sep: u8,
+    input: &mut dyn Read,
+    tmpdir: Option<&Path>,
+) -> io::Result<()> {
+    let mut prefix = crate::input::spool(64 * 1024, tmpdir);
     let mut chunk = [0; 16384];
     let mut quoted = false;
     loop {
@@ -776,6 +841,7 @@ mod tests {
         Attempt {
             seq: 1,
             slot: 1,
+            original_slot: 1,
             attempt: 1,
             command: b"echo 'x y'".to_vec(),
             start: UNIX_EPOCH + Duration::from_millis(3210),
@@ -882,7 +948,7 @@ mod tests {
         let mut data = vec![b'x'; 1024 * 128];
         data.extend_from_slice(b"\"quote\"\n");
         let mut output = Vec::new();
-        delimited_stream(&mut output, b',', &mut &data[..])?;
+        delimited_stream(&mut output, b',', &mut &data[..], None)?;
         assert_eq!(output[0], b'"');
         assert_eq!(&output[1..1 + 1024 * 128], &data[..1024 * 128]);
         assert!(output.ends_with(b"\"\"quote\"\"\n\""));

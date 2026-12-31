@@ -1,9 +1,12 @@
 //! Output modes and explicit reference tests against GNU Parallel 20261222.
 #![cfg(unix)]
 
+#[path = "common/bounded.rs"]
+mod bounded;
+
 use std::{
     path::Path,
-    process::{Command, Output, Stdio},
+    process::{Command, Output},
 };
 
 const BIN: &str = env!("CARGO_BIN_EXE_rarallel");
@@ -14,8 +17,8 @@ const RESET: &str = "\x1b[m";
 
 fn run(program: impl AsRef<Path>, args: &[&str]) -> Output {
     let dir = tempfile::tempdir().unwrap();
-    Command::new(program.as_ref())
-        .current_dir(dir.path())
+    let mut cmd = Command::new(program.as_ref());
+    cmd.current_dir(dir.path())
         .env_remove("PARALLEL")
         .env("TERM", "dumb")
         .env("COLUMNS", "80")
@@ -26,10 +29,8 @@ fn run(program: impl AsRef<Path>, args: &[&str]) -> Output {
         .env("LC_ALL", "C")
         .env("TMPDIR", dir.path())
         .args(["--plain", "-j1"])
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .unwrap()
+        .args(args);
+    bounded::run(cmd, b"")
 }
 
 #[test]

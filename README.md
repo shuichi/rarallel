@@ -17,6 +17,19 @@ rarallel は次の指定とその別名を **未定義オプション** とし�
 
 移行時は、スクリプトだけでなく設定ファイルや環境変数 `PARALLEL` からも上記の指定を外してください。rarallel では互換動作を有効にするための `--gnu` は不要で、通常のジョブ実行時に引用案内も表示しません。`--plain` を指定すると、設定ファイルと `PARALLEL` の指定をすべて無視します。
 
+## インストール
+
+[GitHub Releases](https://github.com/shuichi/rarallel/releases) から、OS と CPU に合うファイルを選びます。ファイル名は `rarallel-<バージョン>-` で始まります。まだ配布されていない場合は、下の[ビルド手順](#ビルド)を使ってください。
+
+| 環境 | ファイル名の末尾 |
+|---|---|
+| macOS（Apple Silicon） | `macos-arm64.tar.gz` |
+| Linux x64（glibc、Ubuntu 24.04 でビルド） | `linux-x64-gnu.tar.gz` |
+| Windows x64（Intel / AMD） | `windows-x64.zip` |
+| Windows ARM64 | `windows-arm64.zip` |
+
+ダウンロードしたファイルの SHA-256 を同じリリースの `SHA256SUMS` と照合してから展開します。展開先で `./rarallel --version`（Windows の PowerShell では `.\rarallel.exe --version`）を実行して確認してください。実行ファイルを `PATH` が通ったディレクトリに置くと、どこからでも `rarallel` で起動できます。
+
 ## ビルド
 
 ```sh
@@ -26,6 +39,8 @@ cargo build --locked --release
 ```
 
 `rust-toolchain.toml` で Rust 1.101.0 と Edition 2024 を使うプロジェクトです。ビルドには SQLite 用の C コンパイラも必要です。実行時は OS ごとにビルドした単一バイナリと、使用するシェル・ジョブの実行ファイルがあれば動作します。GNU Parallel や Perl は比較試験専用です。Windows の実行ファイルは `target\release\rarallel.exe` です。
+
+クローンしたリポジトリの直下で `cargo install --path . --locked` を実行すると、Cargo のインストール先に `rarallel` が入ります。
 
 ## 引数なしで起動する
 
@@ -73,6 +88,8 @@ GNU 版の長いオプション名は、一つの指定に絞れる範囲で省�
 - 通常の `--pipe --csv` は `-N`・`-n` 指定時も CSV の境界でブロックを作ります。物理行数を指定する `-L` だけを併用すると引用内で分割する場合があります。
 - `--pipe-part -a data.tsv --group-by key` は連続する同じキーを一緒に処理します。列名を含むヘッダーはファイルの最初にだけ渡します。各ブロックに必要なら `--header :` を付けます。
 - `--colsep '(,)'` は区切り文字も列に含めます。`a,b` の第 2 列は `,`、第 3 列は `b` です。区切りを捨てるには `--colsep ','` を使います。
+- `--pipe -N1 --results out cat` は各ブロックを `out/1/stdout`、`out/2/stdout` のように連番別に保存します。旧形式の `out/stdout` は保持しますが、どのブロックの結果か特定できないので、`--resume` の完了判定には使いません。
+- 入力、標準入力のリダイレクト元、ログ、結果のパスは分けてください。SQLite は DB 本体に加えて `-wal`、`-shm`、`-journal` が付く名前も使います。
 - **`--results` の出力先が .csv、.tsv、.json の場合、入力 0 件、全件スキップ、`--dry-run` でも表を作成・上書きします。** 構文の確認には `--check` を使ってください。
 - `--plus` の `{##}` は総ジョブ数です。`--tagstring '{#}/{##}'` のようにコマンド以外で使う場合も必要に応じて入力を事前集計します。ストリーム処理では `--total-jobs N` を明示してください。連番・スロットに対する整数との演算を一つ指定できます。例えば `{seq*2}` は連番の 2 倍、`{slot-1}` は 0 始まりのスロットです。
 - `--tagstring ''` と `--tagstring 0` は独自タグを無効にします。`--tag` があれば通常のタグに戻ります。`--tagstring '{}'` の入力値が `0` ならそのまま表示します。
@@ -114,9 +131,9 @@ rarallel -j4 --joblog-sqlite jobs.db --resume-verified ./process '{}' :::: input
 
 上記の再開例は用途に合わせてどちらかを選びます。複数のログを更新し続けるには再開時も同じ出力先をすべて指定してください。
 
-- `--resume` は記録済みの連番をスキップします。`--resume-failed` は成功済みの連番をスキップします。入力順序が同じことが前提です。
-- `--retry-failed` はログ内の失敗コマンドを実行します。信頼できるログだけを指定してください。`--exec` やプールの再取得には元のテンプレートと `--resume-failed` を使います。
-- `--resume-verified` は連番ごとにテンプレート・引数・列名・置換設定等を照合し、変更を検出した時点で停止します。照合は逐次的です。既に開始したジョブの副作用、参照ファイルの中身、環境変数の変化、入力末尾の削除は検証できません。`--pipe` 系は対象外です。
+- `--resume` は記録済みの連番をスキップします。`--resume-failed` は成功済みの連番をスキップします。入力順序が同じことが前提です。`--shuf` と `--shard` は実行ごとに割り当てが変わるため、これらの再開指定や `--resume-verified` との併用は終了コード 255 で拒否します。
+- `--retry-failed` はログ内の失敗コマンドを実行します。信頼できるログだけを指定してください。TSV と JSONL・SQLite を併用するときは同じ実行のログを揃えます。失敗コマンドや照合値に食い違いがあれば追記前に停止します。`--exec` やプールの再取得には元のテンプレートと `--resume-failed` を使います。
+- `--resume-verified` は連番ごとにテンプレート・引数・列名・置換設定等を照合し、変更を検出した時点で停止します。`{##}` や `{0#}` を使う場合は総数も照合するため、入力の追加や `--total-jobs` の変更で総数が変わると停止します。旧版で総数を含めずに記録した該当ログも不一致になります。照合は逐次的です。既に開始したジョブの副作用、参照ファイルの中身、環境変数の変化、照合対象の総数が変わらない場合の入力末尾の削除は検証できません。`--pipe` 系は対象外です。
 - TSV は最終結果、JSONL と SQLite の `rarallel_jobs` は各試行を記録します。再開指定なしの実行ではログを初期化します。認証情報などをコマンド引数に含めるとログにも残ります。
 
 ### リソースと進捗
@@ -151,7 +168,7 @@ rarallel --pipe --block 1MiB --block-timeout 2 ./consume
 
 `--bin` と `--shard` は固定数のワーカーを起動します。`--shard` の割り当て番号は実行ごとに変わり得ます。`--milestone` は待ち合わせで、失敗時に後続を止めるには `--halt soon,fail=1` を併用します。
 
-`--shuf` を併用すると待ち合わせマーカー自体もシャッフルされます。`--block-timeout` は 1 秒以上で、通常の `--pipe` で有効です。`1M` は 1 分で、秒未満は切り捨てます。`--block`、`--max-chars` など GNU 由来のサイズ指定では `1K` は 1024 バイト、`1k` は 1000 バイトです。`--tee`、`--bin`、`--shard`、`--pipe-part` では値の検査だけを行います。
+`--shuf` を併用すると待ち合わせマーカー自体もシャッフルされます。`--block-timeout` は 1 秒以上で、通常の `--pipe` で有効です。`1M` は 1 分で、秒未満は切り捨てます。`--block`、`--max-chars` など GNU 由来のサイズ指定では `1K` は 1024 バイト、`1k` は 1000 バイトです。負の `--block` では全長を求めるため EOF まで待ちます。この場合と `--tee`、`--bin`、`--shard`、`--pipe-part` では `--block-timeout` の値の検査だけを行います。
 
 ### 作業ディレクトリ、テンプレートとフィルター
 
@@ -177,7 +194,7 @@ rarallel -j2 --filter '{} % 2 == 0' --template 'params.in=run-{#}.ini' \
 - `--limit 'コマンド'` は終了値 0 で起動、1 で保留、2 で直近のジョブの停止を要求します。`mem`、`load`、`io` も選べます。`--memfree` は空きメモリが指定量の半分を下回ると新しいジョブを停止し、入力を再送可能な場合に再投入します。副作用のある処理は再実行に備えてください。`--memsuspend` は Unix の停止・再開シグナルを使います。
 - `--color`、`--color-failed`、`--ctag`、`--ctag-string` はパイプでも ANSI 色指定を出力します。`--bar` は進捗率と入力値を表示します。`--latest-line` は CRLF を含む直近の行を更新します。非端末では各ジョブの最終行を 1 回表示します。
 - `--compress` は利用可能な外部圧縮プログラムを探し、見つからなければ非圧縮で動作します。`--use-compress-program` と `--use-decompress-program` で指定するシェルコマンドは信頼できるものに限ってください。展開失敗時のデータ欠損を検出するとエラーで終了します。
-- `--tty` は既定で 1 並列、非グループ化です。`-o` は端末からの入力、`-p` は実行前の確認です。`--tmux` と `--tmux-pane` はインストール済みの tmux で専用サーバーを起動し、全ジョブ終了時に閉じます。
+- `--tty` は既定で 1 並列、非グループ化です。`-o` は端末からの入力、`-p` は実行前の確認です。拒否した場合、個別の結果ファイルは作成・更新しません。`--tmux` と `--tmux-pane` はインストール済みの tmux で専用サーバーを起動し、全ジョブ終了時に閉じます。
 - `--record-env` は設定ディレクトリの `ignored_vars` に環境変数名を保存します。`--min-version` が比較するのは互換対象の 20261222 です。rarallel のバージョンは `--version` で確認してください。
 - `--shebang` はスクリプト先頭を読み飛ばし、残りを引数として読みます。`--embed` は現在の OS・CPU 用の実行ファイルを含む POSIX シェル関数を出力します。`--combineexec 出力名 実行ファイル` はローカルの実行ファイルも同梱します。展開には `base64` と実行可能な一時領域が必要です。
 
@@ -281,8 +298,8 @@ SLURM_ARRAY_TASK_ID=2 SLURM_CPUS_PER_TASK=4 bash batch.sbatch local-run
 - 引数入力の `--colsep` と `--match` は通常の Rust `regex` に加え、先読み・後読み・後方参照などに `fancy-regex` を使います。後者はバイト単位の照合で、バックトラック上限は 100 万回です。Perl の全構文には対応していません。
 - 正規表現によるレコード分割とヘッダーには約 8 MiB の制限があります。`--group-by`、`--bin`、`--shard` の単一バイト区切りではキー自体が 8 MiB まで、正規表現区切りではキーが先頭 8 MiB 内に収まる必要があります。8 MiB を超える CSV 行では、先頭 8 MiB でキーの次の列まで読み取れる必要があります。
 - `--pipe --tee` は CSV や複数の `:::`、`:::+`、`--link` でも、全ジョブを同時起動できる場合に逐次配信します。引数ファイルや負荷制御など一部の条件では全入力を一時保存するため、有限入力が必要です。
-- `--buffer-limit` は出力ストリームごとに既定 1 MiB、`--memory-limit` はグループ出力全体で既定 64 MiB のバッファ予算です。プロセス全体の RSS 上限ではありません。スピル先に十分な空き容量を確保してください。
-- `--fast` は POSIX 系シェルで複数コマンドをまとめて実行します。同じバッチ内でシェル状態が共有されます。`--tag`、`--tagstring`、`--joblog` の併用時はジョブごとにシェルを起動するため、速度やシェル状態の共有に差があります。通常は失敗数を返さず、`--halt never` で失敗数を返します。
+- `--buffer-limit` は出力ストリームごとに既定 1 MiB、`--memory-limit` はグループ出力全体で既定 64 MiB のバッファ予算です。プロセス全体の RSS 上限ではありません。`--tmpdir` で入力と出力の一時保存先を指定できます。十分な空き容量を確保してください。
+- `--fast` は POSIX 系シェルで複数コマンドをまとめて実行します。同じバッチ内でシェル状態が共有されます。`-p`、`--tag`、`--tagstring`、`--joblog` の併用時はジョブごとにシェルを起動するため、速度やシェル状態の共有に差があります。通常は失敗数を返さず、`--halt never` で失敗数を返します。
 - Windows では PowerShell・cmd の引用規則に制約があり、複雑な引数には `--exec` を推奨します。`--fifo`、バックグラウンドセマフォ、`--nice` は Unix 専用です。負荷・空きメモリ・物理 CPU の監視は macOS / Linux 向けです。
 - `--semaphore` は全 OS で rarallel 専用のファイルロックを使います。別の端末から同じ資源を使う場合は、同じマシンでキャッシュディレクトリ、`--id`、`-j` をそろえてください。例えば `rarallel --semaphore --id gpu0 -j1 --fg python train.py` は同時に 1 件だけ実行します。Windows での実行と `-p` による対話確認には `--fg` が必要です。GNU Parallel とはロックを共有しません。
 - `--tmux` 系はパイプ入力と併用できません。時間推定、進捗表示、診断文、リソース上限、特殊な組み合わせには差異が残ります。
@@ -316,9 +333,19 @@ python3 scripts/differential.py
 python3 scripts/portable.py
 python3 scripts/smoke.py
 RARALLEL_BIN=target/release/rarallel python3 scripts/test_terminal.py -v
+python3 -B scripts/test_package.py -v
+python3 scripts/test_bench.py -v
 python3 scripts/bench.py
 ```
 
-`scripts/portable.py` は 3 OS 共通です。GNU 比較と端末試験は macOS / Linux 用です。`sh scripts/reference.sh` は GNU Parallel 20261222 と Text::CSV のハッシュを検証して `target/` に展開し、Rust の実機比較を実行します。`python3 scripts/differential.py` は 29 系列 12,000 ケースで終了状態と両出力を比較し、900 件では生成ファイルやディレクトリも検査します。`--quick` は 1,202 ケースです。意図的な差異も JSONL に記録し、`--strict` ではその差異も失敗に数えます。[検証記録](docs/validation.md) に再現方法を記載しています。端末試験では `PARALLEL_TMUX` に tmux のパスを設定すると専用ソケットで tmux も検証できます。ベンチマークは `PATH` 上の `parallel` を使います。`GNU_PARALLEL` に比較対象の絶対パスを設定することもできます。
+`scripts/portable.py` は 3 OS 共通です。GNU 比較と端末試験は macOS / Linux 用です。`sh scripts/reference.sh` は GNU Parallel 20261222 と Text::CSV のハッシュを検証して `target/` に展開し、Rust の実機比較を実行します。`python3 scripts/differential.py` は 29 系列 12,000 ケースで終了状態と両出力を比較し、900 件では生成ファイルやディレクトリも検査します。`--quick` は 1,202 ケースです。意図的な差異も JSONL に記録し、`--strict` ではその差異も失敗に数えます。[検証記録](docs/validation.md) に再現方法を記載しています。端末試験では `PARALLEL_TMUX` に tmux のパスを設定すると専用ソケットで tmux も検証できます。
 
-詳しい使い方は [man ページ](man/rarallel.1) と `rarallel --help`、内部設計は [実行モデル](docs/architecture.md) を参照してください。[性能測定の結果と再現手順](docs/benchmarks.md) には GNU Parallel との比較と大容量入力時のメモリ使用量を掲載しています。補完スクリプトは `rarallel --shell-completion bash` で生成できます。`zsh`、`powershell`（`pwsh`）も指定できます。`--shell-completion auto` は `--shell`、`PARALLEL_SHELL`、`SHELL` の優先順でシェル名を判定します。
+[ベンチマーク](docs/benchmarks.md)では、ファイルのチェックサム計算、ログの圧縮と抽出、CSV からの画像生成など 8 ケースで GNU Parallel 20261222 と比較します。`python3 scripts/bench.py --quick` で動作を確認できます。通常の計測では各回の出力を検証し、所要時間と処理量を `target/bench.json` に保存します。比較には `scripts/reference.sh` で用意した固定版を優先し、`GNU_PARALLEL` でも指定できます。
+
+詳しい使い方は [man ページ](man/rarallel.1) と `rarallel --help`、内部設計は [実行モデル](docs/architecture.md) を参照してください。補完スクリプトは `rarallel --shell-completion bash` で生成できます。`zsh`、`powershell`（`pwsh`）も指定できます。`--shell-completion auto` は `--shell`、`PARALLEL_SHELL`、`SHELL` の優先順でシェル名を判定します。
+
+### リリースの準備
+
+1. [Build binaries](https://github.com/shuichi/rarallel/actions/workflows/build.yml) を手動実行すると、4 環境でテストとビルドを行い、アーカイブと `SHA256SUMS` を Actions の成果物に保存します。リリースは作成しません。手元ではリリースビルド後に `python3 scripts/package.py` を実行すると、現在の環境のアーカイブを展開して動作を確認し、`target/dist/` に保存します。
+2. `Cargo.toml` のバージョンに `v` を付けた新しいタグ（例 `v0.2.0`）を push すると、同じ検証の後に、5 ファイルを添付したプレリリースの下書きを作成します。タグとバージョンが一致しない場合は失敗します。
+3. 同じコミットの CI 結果、添付ファイル、リリースノートを確認し、GitHub Releases で手動公開します。公開後、サイトのダウンロード画面に 4 種類のアーカイブと `SHA256SUMS` がそろった最新の公開版が表示されます。

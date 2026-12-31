@@ -1,4 +1,8 @@
 //! Regression and GNU reference checks for tables, TSV recovery and semaphores.
+#[cfg(unix)]
+#[path = "common/bounded.rs"]
+mod bounded;
+
 use std::{
     fs,
     path::Path,
@@ -126,6 +130,127 @@ fn table_must_not_truncate_redirected_stdin_or_an_aliased_input() {
 }
 
 #[test]
+fn explicit_arguments_still_protect_the_first_childs_stdin() {
+    let tmp = tempdir().unwrap();
+    let dir = tmp.path();
+    let input = dir.join("data");
+    fs::write(&input, b"keep\n").unwrap();
+    fs::hard_link(&input, dir.join("alias")).unwrap();
+    fs::write(dir.join("args"), b"x\n").unwrap();
+    for (name, source) in [("data", [":::", "x"]), ("alias", ["::::", "args"])] {
+        let out = command(Path::new(BIN), dir)
+            .args(["--joblog", name, "--exec", BIN, "--version"])
+            .args(source)
+            .stdin(fs::File::open(&input).unwrap())
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(255), "{out:?}");
+        assert!(String::from_utf8_lossy(&out.stderr).contains("overwrite standard input"));
+        assert_eq!(fs::read(&input).unwrap(), b"keep\n");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn unrelated_write_only_tables_can_still_be_used() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempdir().unwrap();
+    let path = tmp.path().join("out.tsv");
+    fs::write(&path, b"old").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o200)).unwrap();
+    run(tmp.path(), &["--results", "out.tsv", "echo", ":::", "a"], 0);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    assert!(fs::read(&path).unwrap().starts_with(b"Seq\t"));
+}
+
+#[cfg(unix)]
+#[test]
+fn long_table_fields_spill_under_the_selected_tmpdir() {
+    let tmp = tempdir().unwrap();
+    let dir = tmp.path();
+    let data = vec![b'x'; 128 * 1024];
+    fs::write(dir.join("data"), &data).unwrap();
+    fs::create_dir(dir.join("scratch")).unwrap();
+    let out = command(Path::new(BIN), dir)
+        .env("TMPDIR", dir.join("missing"))
+        .args([
+            "--tmpdir",
+            "scratch",
+            "--pipe",
+            "--results",
+            "out.tsv",
+            "cat",
+        ])
+        .stdin(fs::File::open(dir.join("data")).unwrap())
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let table = fs::read(dir.join("out.tsv")).unwrap();
+    assert_eq!(table.rsplit(|&b| b == b'\t').nth(1), Some(data.as_slice()));
+    assert!(dir.join("scratch").read_dir().unwrap().next().is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn argumentless_pipe_results_are_saved_and_resumed_by_sequence() {
+    let tmp = tempdir().unwrap();
+    let dir = tmp.path();
+    let input = dir.join("data");
+    let invoke = |extra: &[&str], destination: &str, args: &[&str]| {
+        let out = command(Path::new(BIN), dir)
+            .args(["--pipe", "-N1", "--results", destination])
+            .args(extra)
+            .args(args)
+            .stdin(fs::File::open(&input).unwrap())
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert!(out.stdout.is_empty() && out.stderr.is_empty(), "{out:?}");
+    };
+    fs::write(&input, b"one\ntwo\nthree\n").unwrap();
+    // GNU 20261222 reuses out/stdout for every block, losing earlier output.
+    invoke(&[], "out", &["cat"]);
+    assert!(!dir.join("out/stdout").exists());
+    for (seq, text) in [("1", "one\n"), ("2", "two\n"), ("3", "three\n")] {
+        let block = dir.join("out").join(seq);
+        assert_eq!(fs::read_to_string(block.join("stdout")).unwrap(), text);
+        assert_eq!(fs::read_to_string(block.join("seq")).unwrap(), seq);
+        assert!(fs::read(block.join("stderr")).unwrap().is_empty());
+    }
+    fs::write(dir.join("out/1/stdout"), b"kept\n").unwrap();
+    fs::write(&input, b"one\ntwo\nthree\nfour\n").unwrap();
+    invoke(&["--resume"], "out", &["cat"]);
+    assert_eq!(fs::read(dir.join("out/1/stdout")).unwrap(), b"kept\n");
+    assert_eq!(fs::read(dir.join("out/4/stdout")).unwrap(), b"four\n");
+
+    invoke(&["-j2", "--round-robin"], "workers", &["cat"]);
+    assert_eq!(
+        fs::read(dir.join("workers/1/stdout")).unwrap(),
+        b"one\nthree\n"
+    );
+    assert_eq!(
+        fs::read(dir.join("workers/2/stdout")).unwrap(),
+        b"two\nfour\n"
+    );
+
+    fs::write(&input, b"one\ntwo\n").unwrap();
+    for (flag, dest) in [("--cat", "files"), ("--fifo", "fifos")] {
+        invoke(&[flag], dest, &["cat"]);
+        let first = dir.join(dest).join("1/stdout");
+        assert_eq!(fs::read(&first).unwrap(), b"one\n");
+        assert_eq!(fs::read(dir.join(dest).join("2/stdout")).unwrap(), b"two\n");
+        fs::write(&first, b"kept\n").unwrap();
+        invoke(&[flag, "--resume"], dest, &["cat"]);
+        assert_eq!(fs::read(first).unwrap(), b"kept\n");
+    }
+    invoke(&[], "named", &["cat; : {}", ":::", "a", "b"]);
+    assert_eq!(fs::read(dir.join("named/1/a/stdout")).unwrap(), b"one\n");
+    assert_eq!(fs::read(dir.join("named/1/b/stdout")).unwrap(), b"two\n");
+    invoke(&[], "pattern/{#}/", &["cat"]);
+    assert_eq!(fs::read(dir.join("pattern/2/stdout")).unwrap(), b"two\n");
+}
+
+#[test]
 fn tsv_recovery_appends_exactly_one_separator_and_only_when_needed() {
     let tmp = tempdir().unwrap();
     let dir = tmp.path();
@@ -159,7 +284,9 @@ fn gnu_tables_and_tsv_recovery() {
         let tmp = tempdir().unwrap();
         let dir = tmp.path();
         let invoke = |args: &[&str]| {
-            let out = command(program, dir).args(args).output().unwrap();
+            let mut cmd = command(program, dir);
+            cmd.args(args);
+            let out = bounded::run(cmd, b"");
             assert!(out.status.success(), "{program:?} {args:?}: {out:?}");
             out
         };
@@ -240,16 +367,16 @@ fn gnu_semaphore_limits_and_wait() {
         for mode in ["--fg", "--bg"] {
             let tmp = tempdir().unwrap();
             let dir = tmp.path();
-            let cmd = || {
+            let cmd = |args: &[&str]| {
                 let mut c = command(program, dir);
-                c.args(["--semaphore", "--id", "Mixed name/a+b"]);
+                c.args(["--semaphore", "--id", "Mixed name/a+b"]).args(args);
                 c
             };
-            let mut running = cmd()
-                .args([mode,
-                    "echo ready > ready; n=0; while [ ! -e release ] && [ $n -lt 500 ]; do sleep 0.02; n=$((n+1)); done; echo done > done",
-                ])
-                .stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+            let holder = cmd(&[
+                mode,
+                "echo ready > ready; n=0; while [ ! -e release ] && [ $n -lt 500 ]; do sleep 0.02; n=$((n+1)); done; echo done > done",
+            ]);
+            let running = std::thread::spawn(move || bounded::run(holder, b""));
             let started = Instant::now();
             while !dir.join("ready").exists() {
                 assert!(
@@ -258,21 +385,13 @@ fn gnu_semaphore_limits_and_wait() {
                 );
                 sleep(Duration::from_millis(10));
             }
-            let blocked = cmd()
-                .args(["--fg", "--semaphore-timeout", "-1", "echo incorrect"])
-                .output()
-                .unwrap();
-            let second_slot = cmd()
-                .args(["--fg", "-j2", "--semaphore-timeout", "-2", "echo second"])
-                .output()
-                .unwrap();
+            let invoke = |args: &[&str]| bounded::run(cmd(args), b"");
+            let blocked = invoke(&["--fg", "--semaphore-timeout", "-1", "echo incorrect"]);
+            let second_slot = invoke(&["--fg", "-j2", "--semaphore-timeout", "-2", "echo second"]);
             let held = !dir.join("done").exists();
             fs::write(dir.join("release"), b"").unwrap();
-            assert!(running.wait().unwrap().success());
-            let resumed = cmd()
-                .args(["--wait", "--semaphore-timeout", "-5"])
-                .output()
-                .unwrap();
+            assert!(running.join().unwrap().status.success());
+            let resumed = invoke(&["--wait", "--semaphore-timeout", "-5"]);
             assert!(held, "holder {program:?} {mode} stopped too soon");
             assert_eq!(
                 blocked.status.code(),

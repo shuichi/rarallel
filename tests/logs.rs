@@ -14,6 +14,9 @@ fn command(dir: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_rarallel"));
     command
         .current_dir(dir)
+        .env("HOME", dir)
+        .env("LC_ALL", "C")
+        .env_remove("PARALLEL")
         .env("PARALLEL_HOME", dir)
         .env("PARALLEL_SHELL", "/bin/sh")
         .stdin(Stdio::null())
@@ -25,6 +28,56 @@ fn run(dir: &Path, args: &[&str], status: i32) -> Output {
     let out = command(dir).args(args).output().unwrap();
     assert_eq!(out.status.code(), Some(status), "{args:?}: {out:?}");
     out
+}
+
+#[test]
+fn randomized_job_numbers_cannot_resume_or_touch_outputs() {
+    let dir = tempdir().unwrap();
+    let d = dir.path();
+    fs::write(d.join("out.tsv"), b"saved\n").unwrap();
+    for mode in ["--resume", "--resume-failed", "--resume-verified"] {
+        for options in [&["--shuf"][..], &["--shuffle"], &["--pipe", "--shard", "1"]] {
+            let args = [
+                options,
+                &[
+                    mode,
+                    "--joblog-jsonl",
+                    "history",
+                    "--results",
+                    "out.tsv",
+                    "touch ran",
+                    ":::",
+                    "a",
+                ],
+            ]
+            .concat();
+            let out = run(d, &args, 255);
+            assert!(
+                String::from_utf8_lossy(&out.stderr).contains("assignments"),
+                "{out:?}"
+            );
+            assert!(!d.join("history").exists());
+            assert!(!d.join("ran").exists());
+            assert_eq!(fs::read(d.join("out.tsv")).unwrap(), b"saved\n");
+        }
+    }
+    run(
+        d,
+        &["--shuf", "--resume", "--results", "out", "echo", ":::", "a"],
+        255,
+    );
+    assert!(!d.join("out").exists());
+    let out = run(
+        d,
+        &["--shuf", "--joblog", "log", "echo", ":::", "a", "b", "a"],
+        0,
+    );
+    let mut rows = out
+        .stdout
+        .split_inclusive(|&b| b == b'\n')
+        .collect::<Vec<_>>();
+    rows.sort_unstable();
+    assert_eq!(rows, [b"a\n", b"a\n", b"b\n"]);
 }
 
 #[test]
@@ -106,6 +159,42 @@ fn joblog_resume_and_retry_replay_only_failed_commands() {
 }
 
 #[test]
+fn verified_resume_binds_only_referenced_job_counts() {
+    let dir = tempdir().unwrap();
+    let d = dir.path();
+    let logs = ["--joblog-jsonl", "history", "--plus"];
+    for pattern in ["{}:{##}", "{}:{0#}"] {
+        let task = ["echo", pattern, ":::", "a"];
+        run(d, &[&logs[..], &task].concat(), 0);
+        let original = fs::read(d.join("history")).unwrap();
+        let resume = [&logs[..], &["--resume-verified"]].concat();
+        assert!(run(d, &[&resume[..], &task].concat(), 0).stdout.is_empty());
+        for changed in [
+            [&resume[..], &task, &["b"]].concat(),
+            [&resume[..], &["--total-jobs", "12"], &task].concat(),
+        ] {
+            let out = run(d, &changed, 255);
+            assert!(
+                String::from_utf8_lossy(&out.stderr).contains("job 1 changed"),
+                "{out:?}"
+            );
+            assert!(out.stdout.is_empty());
+            assert_eq!(fs::read(d.join("history")).unwrap(), original);
+        }
+    }
+    let task = ["echo", "{}", ":::", "a"];
+    run(d, &[&logs[..], &task].concat(), 0);
+    let extended = [
+        &logs[..],
+        &["--resume-verified", "--total-jobs", "2"],
+        &task,
+        &["b"],
+    ]
+    .concat();
+    assert_eq!(run(d, &extended, 0).stdout, b"b\n");
+}
+
+#[test]
 fn structured_logs_keep_attempts_and_verify_original_inputs() {
     let dir = tempdir().unwrap();
     let d = dir.path();
@@ -141,6 +230,93 @@ fn structured_logs_keep_attempts_and_verify_original_inputs() {
         let diff = run(d, &changed, 255);
         assert!(diff.stdout.is_empty());
         assert!(String::from_utf8_lossy(&diff.stderr).contains("changed"));
+    }
+}
+
+#[test]
+fn retry_with_tsv_reuses_matching_structured_history() {
+    for structured in [
+        &["--joblog-jsonl", "history.jsonl"][..],
+        &["--joblog-sqlite", "history.db"],
+        &[
+            "--joblog-jsonl",
+            "history.jsonl",
+            "--joblog-sqlite",
+            "history.db",
+        ],
+    ] {
+        let dir = tempdir().unwrap();
+        let d = dir.path();
+        let logs = [&["--joblog", "history.tsv"][..], structured].concat();
+        let task = ["echo {}\ntest -f {}", ":::", "item"];
+        run(d, &[&logs[..], &task].concat(), 1);
+        let tsv = d.join("history.tsv");
+        let mut initial = fs::read(&tsv).unwrap();
+        assert_eq!(initial.pop(), Some(b'\n'));
+        fs::write(&tsv, &initial).unwrap();
+        fs::write(d.join("item"), b"").unwrap();
+        let retry = run(d, &[&logs[..], &["--retry-failed"]].concat(), 0);
+        assert_eq!(retry.stdout, b"item\n");
+        assert_eq!(fs::read_to_string(&tsv).unwrap().lines().count(), 3);
+        for dest in structured.as_chunks::<2>().0 {
+            let resume = [&dest[..], &["--resume-verified"], &task].concat();
+            assert!(run(d, &resume, 0).stdout.is_empty());
+        }
+    }
+}
+
+#[test]
+fn verified_resume_appends_a_separate_row_to_an_unterminated_tsv() {
+    let dir = tempdir().unwrap();
+    let d = dir.path();
+    let logs = ["--joblog", "jobs.tsv", "--joblog-jsonl", "history.jsonl"];
+    run(d, &[&logs[..], &["echo", ":::", "a"]].concat(), 0);
+    let path = d.join("jobs.tsv");
+    let bytes = fs::read(&path).unwrap();
+    fs::write(&path, bytes.strip_suffix(b"\n").unwrap()).unwrap();
+    let extended = ["echo", ":::", "a", "b"];
+    let resume = [&logs[..], &["--resume-verified"], &extended].concat();
+    assert_eq!(run(d, &resume, 0).stdout, b"b\n");
+    assert!(fs::read(path).unwrap().starts_with(&bytes));
+    let from_tsv = [&logs[..2], &["--resume"], &extended].concat();
+    assert!(run(d, &from_tsv, 0).stdout.is_empty());
+}
+
+#[test]
+fn conflicting_retry_logs_are_untouched() {
+    let dir = tempdir().unwrap();
+    let d = dir.path();
+    let tsv = ["--joblog", "history.tsv"];
+    let json = ["--joblog-jsonl", "history.jsonl"];
+    let db = ["--joblog-sqlite", "history.db"];
+    run(
+        d,
+        &[&tsv[..], &db, &["echo {}; false", ":::", "a"]].concat(),
+        1,
+    );
+    for (command, reason) in [
+        ("echo other {}; false", "conflicting failed commands"),
+        ("echo {1}; false", "conflicting fingerprints"),
+    ] {
+        // A different template can render exactly the same shell command.
+        run(d, &[&json[..], &[command, ":::", "a"]].concat(), 1);
+        let before = [tsv[1], json[1]].map(|p| fs::read(d.join(p)).unwrap());
+        let args = [&tsv[..], &json, &db, &["--retry-failed"]].concat();
+        let out = run(d, &args, 255);
+        assert!(out.stdout.is_empty());
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(reason),
+            "{out:?}"
+        );
+        assert_eq!(
+            before,
+            [tsv[1], json[1]].map(|p| fs::read(d.join(p)).unwrap())
+        );
+        let count: i64 = Connection::open(d.join(db[1]))
+            .unwrap()
+            .query_row("SELECT count(*) FROM rarallel_jobs", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 1);
     }
 }
 

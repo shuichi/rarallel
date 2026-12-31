@@ -49,6 +49,37 @@ pub fn validate_pattern(pattern: &OsStr) -> Result<()> {
 }
 
 pub fn validate(opts: &TemplateOptions) -> Result<()> {
+    // This public helper has no input settings, so allow named columns.
+    validate_words(opts, &Pools::new(), opts.command.iter(), true)
+}
+
+fn patterns(o: &crate::cli::Options) -> impl Iterator<Item = &OsString> {
+    o.template
+        .command
+        .iter()
+        .chain(&o.tag)
+        .chain(&o.workdir)
+        .chain(&o.results)
+        .chain(&o.retry_expression)
+        .chain(o.templates.iter().flat_map(|(dest, body)| [dest, body]))
+        .chain(o.filters.iter().flat_map(|f| f.operands()))
+}
+
+pub(crate) fn validate_patterns(o: &crate::cli::Options) -> Result<()> {
+    validate_words(
+        &o.template,
+        &o.input.sizing_pools,
+        patterns(o),
+        o.input.header.is_some(),
+    )
+}
+
+fn validate_words<'a>(
+    opts: &TemplateOptions,
+    pools: &Pools,
+    words: impl Iterator<Item = &'a OsString>,
+    named_columns: bool,
+) -> Result<()> {
     ensure!(
         !opts.exec || !opts.command.is_empty(),
         "--exec requires an executable"
@@ -66,24 +97,29 @@ pub fn validate(opts: &TemplateOptions) -> Result<()> {
         opts,
         job: &example,
         slot: 1,
-        pools: &Pools::new(),
+        pools,
     };
-    for word in &opts.command {
+    for word in words {
         validate_pattern(word)?;
         // Reject malformed expressions and formats before launching jobs.
         for token in ctx.parse(&raw(word))? {
             let Token::Field(field) = token else { continue };
             // Headers such as {sequence} and {slot/} are resolved at run time.
-            if let Some(expr) = field
-                .op
-                .strip_prefix("seq")
-                .or_else(|| field.op.strip_prefix("slot"))
-                && !matches!(expr, "/" | "//" | "/.")
-                && expr
-                    .trim_ascii_start()
-                    .starts_with(['+', '-', '*', '/', '%'])
-            {
-                counter(1, expr)?;
+            let possible_header = named_columns
+                && field
+                    .op
+                    .strip_prefix("seq")
+                    .or_else(|| field.op.strip_prefix("slot"))
+                    .is_some_and(|expr| {
+                        matches!(expr, "/" | "//" | "/.")
+                            || !expr
+                                .trim_ascii_start()
+                                .starts_with(['+', '-', '*', '/', '%'])
+                    });
+            if !possible_header && !matches!(field.op, "##" | "0#") {
+                // Reuse the runtime parser for arithmetic, regexes and bounds.
+                // The job count is only available after reading the input.
+                ctx.value(field.op, b"")?;
             }
             if let Some(spec) = field.format {
                 format_field(b"0", spec)?;
@@ -111,17 +147,7 @@ pub(crate) fn needs_total(o: &crate::cli::Options) -> Result<bool> {
         slot: 1,
         pools: &o.input.sizing_pools,
     };
-    let patterns = o
-        .template
-        .command
-        .iter()
-        .chain(&o.tag)
-        .chain(&o.workdir)
-        .chain(&o.results)
-        .chain(&o.retry_expression)
-        .chain(o.templates.iter().flat_map(|(dest, body)| [dest, body]))
-        .chain(o.filters.iter().flat_map(|f| f.operands()));
-    for word in patterns {
+    for word in patterns(o) {
         if word.as_encoded_bytes().contains(&b'#')
             && ctx.parse(&raw(word))?.iter().any(|token| {
                 matches!(
@@ -214,7 +240,15 @@ pub fn render(
     let quote_values = !opts.exec && !opts.quote && !in_program;
     let mut argv = Vec::new();
     for tokens in &parsed {
-        ctx.append_word(tokens, quote_values, &mut argv)?;
+        if argv_context(opts) {
+            // In direct execution the caller already supplied one argv word.
+            // Embedded spaces and tabs are literal parts of that word.
+            let mut word = Vec::new();
+            ctx.append_group(tokens, false, &mut word, &mut argv)?;
+            argv.push(word);
+        } else {
+            ctx.append_word(tokens, quote_values, &mut argv)?;
+        }
     }
     if opts.exec {
         return Ok(argv.iter().map(|v| os(v)).collect());
@@ -225,6 +259,10 @@ pub fn render(
         }
     }
     shell_command(opts, argv)
+}
+
+fn argv_context(opts: &TemplateOptions) -> bool {
+    opts.exec && (opts.context || opts.max_replace_args.is_some())
 }
 
 fn shell_command(opts: &TemplateOptions, mut words: Vec<Vec<u8>>) -> Result<Vec<OsString>> {

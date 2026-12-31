@@ -1089,6 +1089,14 @@ pub fn parse(args: Vec<OsString>) -> Result<Options> {
         !o.input.round_robin || o.jobs_file.is_none(),
         "--round-robin requires a fixed concurrency"
     );
+    // Neither the hash seed nor the shuffle permutation is in a sequence log.
+    // Reject before any log or result file can be opened for writing.
+    if o.logs.resume || o.logs.resume_failed || o.logs.verified {
+        ensure!(
+            !o.input.shuf && o.input.shard.is_none(),
+            "--shuf and --shard cannot resume by job number because assignments can change between runs"
+        );
+    }
     ensure!(
         !(o.logs.resume || o.logs.resume_failed || o.logs.retry_failed)
             || o.logs.joblog.is_some()
@@ -1127,6 +1135,7 @@ pub fn parse(args: Vec<OsString>) -> Result<Options> {
         .jobs
         .min(o.pools.values().map(Vec::len).min().unwrap_or(usize::MAX));
     o.template.jobs = o.jobs;
+    o.input.tmpdir = Some(o.tmpdir.clone());
     o.input.jobs = if pack_all && o.input.bin.is_none() && o.input.shard.is_none() {
         1
     } else {
@@ -1187,7 +1196,6 @@ pub fn parse(args: Vec<OsString>) -> Result<Options> {
         );
     }
     o.template.matches = crate::template::compile_matches(&match_patterns)?;
-    crate::template::validate(&o.template)?;
     o.input.sizing_pipe = (o.input.pipe || o.input.pipepart) && !o.cat && !o.fifo;
     o.input.sizing_shell_quote = o.shell_quote;
     o.input.sizing_template = Some(Box::new(o.template.clone()));
@@ -1212,24 +1220,7 @@ pub fn parse(args: Vec<OsString>) -> Result<Options> {
         crate::fast::validate(&o)?;
         o.fast = !o.logs.dry_run;
     }
-    if let Some(re) = &o.input.colsep
-        && !o.input.csv
-    {
-        crate::field_regex::FieldRegex::new(re, false).context("invalid --colsep")?;
-    }
-    if let Some(trim) = &o.input.trim {
-        ensure!(
-            matches!(trim.as_str(), "n" | "l" | "r" | "lr" | "rl"),
-            "invalid --trim value"
-        );
-    }
-    if let Some(re) = &o.input.header
-        && o.input.pipe
-        && re != ":"
-        && re.parse::<usize>().is_err()
-    {
-        regex::bytes::Regex::new(re).context("invalid --header")?;
-    }
+    crate::input::validate_options(&o.input, o.tee)?;
     if !o.pools.is_empty() {
         let pattern = regex::Regex::new(r"\{@([a-zA-Z_0-9]+)\}").unwrap();
         for word in &o.template.command {
@@ -1242,9 +1233,7 @@ pub fn parse(args: Vec<OsString>) -> Result<Options> {
             }
         }
     }
-    for p in [&o.results, &o.tag, &o.workdir].into_iter().flatten() {
-        crate::template::validate_pattern(p)?
-    }
+    crate::template::validate_patterns(&o)?;
     ensure!(
         !o.logs.retry_failed || (!o.template.exec && o.pools.is_empty()),
         "--retry-failed replays shell commands; use --resume-failed for --exec or --pool"

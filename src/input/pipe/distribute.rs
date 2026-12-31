@@ -159,7 +159,10 @@ pub(super) fn route(
     let mut pending = vec![Vec::new(); opts.jobs];
     // The GNU routing helper receives stdin directly. Separator options
     // for ordinary --pipe blocks do not strip or split these lines.
-    let records = InputOptions::default();
+    let records = InputOptions {
+        tmpdir: opts.tmpdir.clone(),
+        ..Default::default()
+    };
     while let Some(mut row) = rows.next(&records)? {
         let key = split.key(&mut row, index)?;
         let worker = if opts.bin.is_some() {

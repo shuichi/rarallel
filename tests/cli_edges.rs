@@ -1,7 +1,10 @@
 //! Edge cases for local CLI defaults and argument coercion.
+#[path = "common/bounded.rs"]
+mod bounded;
+
 use std::{
     ffi::OsStr,
-    process::{Command, Output, Stdio},
+    process::{Command, Output},
 };
 
 const BIN: &str = env!("CARGO_BIN_EXE_rarallel");
@@ -25,10 +28,8 @@ fn run(program: impl AsRef<OsStr>, shell: &str, args: &[&str]) -> Output {
         .env("PARALLEL_SHELL", shell)
         .env("LC_ALL", "C")
         .args(["--plain", "-k", "-j1"])
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .unwrap()
+        .args(args);
+    bounded::run(cmd, b"")
 }
 
 fn dry(args: &[&str]) -> Output {

@@ -3,7 +3,7 @@
 mod distribute;
 mod group;
 mod timed;
-use super::{InputOptions, Jobs, Payload, Source, SourceKind};
+use super::{InputOptions, Jobs, Payload, Source, SourceKind, spool};
 use anyhow::{Context, Result, bail, ensure};
 use bytes::{Bytes, BytesMut};
 pub(super) use distribute::validate_distribution;
@@ -13,12 +13,68 @@ use regex::bytes::{Regex, RegexBuilder};
 use std::{
     fs::File,
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
+    path::Path,
 };
-use tempfile::{SpooledData, SpooledTempFile, spooled_tempfile};
+use tempfile::{SpooledData, SpooledTempFile};
 
 const DEFAULT_BLOCK: usize = 1 << 20;
 const IN_MEMORY: usize = 8 << 20;
 const READ_SIZE: usize = 64 << 10;
+
+fn spill_file(opts: &InputOptions) -> io::Result<File> {
+    match &opts.tmpdir {
+        Some(dir) => tempfile::tempfile_in(dir),
+        None => tempfile::tempfile(),
+    }
+}
+
+fn validate_part_counts(opts: &InputOptions) -> Result<()> {
+    ensure!(
+        opts.group_by.is_some() || (opts.max_args.is_none() && opts.max_lines.is_none()),
+        "--pipe-part is incompatible with -N/-n/-L"
+    );
+    Ok(())
+}
+
+pub(super) fn validate_options(opts: &InputOptions, tee: bool) -> Result<()> {
+    if opts.pipepart {
+        let files = opts
+            .sources
+            .iter()
+            .filter(|s| matches!(s.kind, SourceKind::File(_)))
+            .count();
+        if tee {
+            ensure!(
+                files > 0,
+                "--pipe-part --tee requires a file via -a or ::::"
+            );
+        } else {
+            validate_part_counts(opts)?;
+            ensure!(
+                files > 0 && files == opts.sources.len(),
+                "--pipe-part requires seekable files supplied with -a or ::::"
+            );
+        }
+    } else if opts.sources.len() > 1 {
+        ensure!(
+            !opts
+                .sources
+                .iter()
+                .any(|s| matches!(s.kind, SourceKind::Stdin)),
+            "Cannot use stdin for both --pipe and an argument source"
+        );
+    }
+    if !tee {
+        Boundary::new(opts)?;
+        if let Some(spec) = opts.header.as_deref()
+            && spec != ":"
+            && spec.parse::<usize>().is_err()
+        {
+            header_regex(spec)?;
+        }
+    }
+    Ok(())
+}
 
 pub(super) fn run(opts: &InputOptions, sources: Vec<Source>, jobs: &mut Jobs) -> Result<()> {
     if opts.pipepart {
@@ -69,7 +125,11 @@ pub(super) fn run(opts: &InputOptions, sources: Vec<Source>, jobs: &mut Jobs) ->
     }
     let boundary = Boundary::new(opts)?;
     let header = header(&mut input, opts)?;
-    let input: Box<dyn Read> = if let Some(timeout) = opts.block_timeout {
+    // Negative blocks require the full length before any split. Pauses
+    // while spooling that input are not errors or block boundaries.
+    let input: Box<dyn Read> = if let Some(timeout) = opts.block_timeout
+        && opts.blocks_per_job.is_none()
+    {
         // GNU truncates fractional durations to whole seconds.
         Box::new(timed::TimedInput::new(
             input,
@@ -118,6 +178,13 @@ pub(super) fn run(opts: &InputOptions, sources: Vec<Source>, jobs: &mut Jobs) ->
     result
 }
 
+fn header_regex(spec: &str) -> Result<Regex> {
+    RegexBuilder::new(&format!(r"\A(?:{spec})"))
+        .unicode(false)
+        .build()
+        .context("Invalid --header")
+}
+
 fn header(src: &mut impl BufRead, opts: &InputOptions) -> Result<Vec<u8>> {
     if opts.skip_first_line {
         src.skip_until(b'\n')?;
@@ -146,10 +213,7 @@ fn header(src: &mut impl BufRead, opts: &InputOptions) -> Result<Vec<u8>> {
             );
         }
     } else {
-        let re = RegexBuilder::new(&format!(r"\A(?:{spec})"))
-            .unicode(false)
-            .build()
-            .context("Invalid --header")?;
+        let re = header_regex(spec)?;
         loop {
             let bytes = src.fill_buf()?;
             let n = bytes.len().min(IN_MEMORY - buf.len());
@@ -321,10 +385,7 @@ fn parts(
     jobs: &mut Jobs,
     boundary: &Boundary,
 ) -> Result<()> {
-    ensure!(
-        opts.group_by.is_some() || (opts.max_args.is_none() && opts.max_lines.is_none()),
-        "--pipe-part is incompatible with -N/-n/-L"
-    );
+    validate_part_counts(opts)?;
     let mut files = Vec::new();
     let mut total = 0u64;
     for src in sources {
@@ -385,7 +446,7 @@ fn parts(
                     len,
                 }
             } else {
-                let mut out = spooled_tempfile(IN_MEMORY);
+                let mut out = spool(IN_MEMORY, opts.tmpdir.as_deref());
                 out.write_all(&header)?;
                 input.seek(SeekFrom::Start(offset))?;
                 ensure!(
@@ -467,7 +528,7 @@ fn stream<R: Read>(
     if let Some(per_slot) = opts.blocks_per_job {
         // A negative --block needs the total length. Spool even non-seekable
         // input instead of collecting the entire stream in memory.
-        let mut tmp = tempfile::tempfile()?;
+        let mut tmp = spill_file(opts)?;
         let len =
             io::copy(&mut input, &mut tmp).context("reading all input for a negative --block")?;
         tmp.rewind()?;
@@ -612,7 +673,7 @@ fn split<R: Read>(
     if matches!(boundary, Boundary::Raw) {
         let mut src = io::Cursor::new(buf).chain(input);
         loop {
-            let mut chunk = spooled_tempfile(IN_MEMORY);
+            let mut chunk = spool(IN_MEMORY, opts.tmpdir.as_deref());
             chunk.write_all(header)?;
             let n = match io::copy(&mut src.by_ref().take(block as u64), &mut chunk) {
                 Ok(n) => n,
@@ -701,7 +762,7 @@ impl<R: Read> Records<'_, R> {
         lines: usize,
         mut on_timeout: impl FnMut() -> Result<bool>,
     ) -> Result<Record> {
-        let mut data = spooled_tempfile(IN_MEMORY);
+        let mut data = spool(IN_MEMORY, opts.tmpdir.as_deref());
         let mut len = first.len;
         first.append(&mut data)?;
         let mut complete = false;
@@ -792,7 +853,7 @@ impl<R: Read> Records<'_, R> {
                     };
                     let f = match &mut spill {
                         Some(f) => f,
-                        None => spill.insert(tempfile::tempfile()?),
+                        None => spill.insert(spill_file(opts)?),
                     };
                     f.write_all(bytes)?;
                     spilled += chunk.len();
@@ -825,6 +886,7 @@ impl<R: Read> Records<'_, R> {
 
 struct Block<'a, F> {
     header: &'a [u8],
+    tmpdir: Option<&'a Path>,
     limit: usize,
     lines: usize,
     records: Option<usize>,
@@ -844,7 +906,7 @@ impl<'a, F: FnMut(Payload) -> bool> Block<'a, F> {
             Ok(true)
         }
     }
-    fn new(header: &'a [u8], limit: usize, opts: &InputOptions, emit: &'a mut F) -> Self {
+    fn new(header: &'a [u8], limit: usize, opts: &'a InputOptions, emit: &'a mut F) -> Self {
         let csv = opts.csv && opts.group_by.is_none();
         let lines = if csv {
             1
@@ -853,6 +915,7 @@ impl<'a, F: FnMut(Payload) -> bool> Block<'a, F> {
         };
         Self {
             header,
+            tmpdir: opts.tmpdir.as_deref(),
             limit,
             lines,
             records: opts
@@ -867,7 +930,7 @@ impl<'a, F: FnMut(Payload) -> bool> Block<'a, F> {
             },
             len: 0,
             count: 0,
-            data: spooled_tempfile(IN_MEMORY),
+            data: spool(IN_MEMORY, opts.tmpdir.as_deref()),
             emit,
         }
     }
@@ -923,7 +986,7 @@ impl<'a, F: FnMut(Payload) -> bool> Block<'a, F> {
         }
         self.count = 0;
         self.len = 0;
-        let data = std::mem::replace(&mut self.data, spooled_tempfile(IN_MEMORY));
+        let data = std::mem::replace(&mut self.data, spool(IN_MEMORY, self.tmpdir));
         Ok((self.emit)(payload(data)?))
     }
 }

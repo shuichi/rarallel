@@ -10,7 +10,10 @@ fn cmd(dir: &Path) -> Command {
     let mut c = Command::new(BIN);
     c.current_dir(dir)
         .arg("--plain")
-        .env("PARALLEL_HOME", dir)
+        // Windows short paths can contain '~', which triggers diagnostics.
+        // Both paths already refer to the child's private working directory.
+        .env("PARALLEL_HOME", ".")
+        .env("TMPDIR", ".")
         .env("HOME", dir)
         .env_remove("PARALLEL")
         .env("TEST_NAME_ONLY", "secret-not-for-the-log")
@@ -97,14 +100,20 @@ fn progress_keeps_job_output_separate() {
 
 #[test]
 fn silent_overrides_only_stdout_command_echo() {
-    let tmp = tempdir().unwrap();
+    let tmp = tempfile::Builder::new()
+        .prefix("silent~")
+        .tempdir()
+        .unwrap();
     let echo = |flags: &[&str]| {
         let args = [flags, &["echo", ":::", "ok"]].concat();
         run(tmp.path(), &args, 0)
     };
     // The shell's own line ending differs between cmd.exe and /bin/sh.
     let normal = echo(&[]);
-    assert!(!normal.stdout.is_empty() && normal.stderr.is_empty());
+    assert!(
+        !normal.stdout.is_empty() && normal.stderr.is_empty(),
+        "{normal:?}"
+    );
     let command = b"echo ok\n";
     assert_eq!(
         echo(&["-v"]).stdout,
@@ -126,6 +135,16 @@ fn silent_overrides_only_stdout_command_echo() {
     let dry = echo(&["--silent", "-v", "--dry-run"]);
     assert_eq!(dry.stdout, command);
     assert!(dry.stderr.is_empty());
+
+    // Deliberately trigger the path warning: --silent must leave it intact.
+    let warned = cmd(tmp.path())
+        .env("PARALLEL_HOME", tmp.path())
+        .args(["--silent", "-v", "echo", ":::", "ok"])
+        .output()
+        .unwrap();
+    assert!(warned.status.success(), "{warned:?}");
+    assert_eq!(warned.stdout, normal.stdout);
+    assert!(String::from_utf8_lossy(&warned.stderr).contains("$PARALLEL_HOME"));
 }
 
 #[test]

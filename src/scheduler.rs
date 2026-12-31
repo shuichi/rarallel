@@ -28,7 +28,8 @@ type Work = (Job, Option<mpsc::Receiver<Payload>>);
 fn producer(
     opts: InputOptions,
     retries: Option<Vec<(usize, Vec<u8>)>>,
-    tee_tmpdir: Option<std::path::PathBuf>,
+    tee: bool,
+    tee_spool: Option<std::sync::Weak<tempfile::NamedTempFile>>,
 ) -> Result<(mpsc::Receiver<Job>, oneshot::Receiver<Result<()>>)> {
     let (tx, rx) = mpsc::channel(2);
     let (done, res) = oneshot::channel();
@@ -52,8 +53,8 @@ fn producer(
                     }
                 }
                 Ok(())
-            } else if let Some(tmpdir) = tee_tmpdir {
-                crate::tee::produce(opts, tx, &tmpdir)
+            } else if tee {
+                crate::tee::produce(opts, tx, tee_spool)
             } else {
                 input::produce(opts, tx)
             };
@@ -107,6 +108,9 @@ impl Slots {
     }
     fn claim(&mut self, a: &mut Attempt, routed: bool) {
         a.slot = if routed { a.seq } else { self.next() };
+        if a.attempt == 1 {
+            a.original_slot = a.slot;
+        }
         self.busy.insert(a.slot);
         a.resources = self
             .pools
@@ -154,7 +158,7 @@ impl Engine {
                 return Ok(());
             }
         }
-        let fingerprint = (o.logs.jsonl.is_some() || o.logs.sqlite.is_some()).then(|| {
+        let fingerprint = (!o.logs.retry_failed && !o.logs.template.is_empty()).then(|| {
             let mut hash = blake3::Hasher::new();
             for field in std::iter::once(&o.logs.template).chain(&job.args) {
                 hash.update(&(field.len() as u64).to_le_bytes());
@@ -178,7 +182,7 @@ impl Engine {
         {
             let expanded =
                 template::expand(&o.template, &job, self.slots.next(), &BTreeMap::new(), name)?;
-            let layout = results::Layout::new(&o.input, &expanded != name, None);
+            let layout = results::Layout::for_job(o, &expanded != name, None);
             if results::completed(&expanded, layout, &job) {
                 return Ok(());
             }
@@ -195,6 +199,7 @@ impl Engine {
         };
         let attempt = Attempt {
             seq: job.seq,
+            original_slot: 0,
             slot: 0,
             attempt: 1,
             command,
@@ -211,7 +216,6 @@ impl Engine {
         };
         self.ready.push_back(Task {
             index: self.issued,
-            original_slot: None,
             temp: None,
             job,
             attempt,
@@ -598,7 +602,14 @@ pub async fn run(mut o: Options) -> Result<i32> {
     if matches!(o.debug.as_deref(), Some("init" | "all")) {
         eprintln!("Global::shell {}", o.template.shell.to_string_lossy());
     }
+    o.logs.sqlite = o
+        .logs
+        .sqlite
+        .as_deref()
+        .map(joblog::sqlite_path)
+        .transpose()?;
     results::validate(&o)?;
+    let uses_total = template::needs_total(&o)?;
     let skip_results = o.results.is_some() && o.logs.resume;
     let results_only = o.results.is_some()
         && o.logs.joblog.is_none()
@@ -618,13 +629,24 @@ pub async fn run(mut o: Options) -> Result<i32> {
     }
     let live_tee = o.tee && retries.is_none() && crate::tee::live(&o);
     let mut input = o.input.clone();
+    if o.tee && input.pipe {
+        // The header belongs to the broadcast data, not to the ::: list.
+        input.header = None;
+    }
     if live_tee {
         input.pipe = false;
     }
+    // Keep ownership of the spool here. The input thread may still be blocked
+    // on stdin when the scheduler exits on a signal.
+    let tee_spool = (o.tee && !live_tee && !o.input.pipepart && retries.is_none())
+        .then(|| tempfile::NamedTempFile::new_in(&o.tmpdir).map(Arc::new))
+        .transpose()
+        .context("creating --tee spool")?;
     let (rx, done) = producer(
         input,
         retries,
-        (o.tee && !live_tee).then(|| o.tmpdir.clone()),
+        o.tee && !live_tee,
+        tee_spool.as_ref().map(Arc::downgrade),
     )?;
     let (tx, work) = mpsc::channel(1);
     let need_count = o.template.total_jobs.is_none()
@@ -639,7 +661,7 @@ pub async fn run(mut o: Options) -> Result<i32> {
                 .all(|s| matches!(s.kind, SourceKind::Values(_))))
             || o.halt.is_some_and(|h| h.pct)
             || matches!(o.progress.as_deref(), Some("bar" | "eta"))
-            || template::needs_total(&o)?);
+            || uses_total);
     let (rx, done) = if need_count {
         ensure!(
             live_tee || !o.input.pipe && !o.input.pipepart,
@@ -648,10 +670,11 @@ pub async fn run(mut o: Options) -> Result<i32> {
         let (replay, replayed) = mpsc::channel(2);
         let (total, count) = oneshot::channel();
         let (finish, mut replay_result) = oneshot::channel();
+        let tmpdir = o.input.tmpdir.clone();
         std::thread::Builder::new()
             .name("count".into())
             .spawn(move || {
-                let _ = finish.send(input::count_jobs(rx, replay, total));
+                let _ = finish.send(input::count_jobs(rx, replay, total, tmpdir.as_deref()));
             })?;
         o.template.total_jobs = Some(tokio::select! {
             signal=platform::interrupt()=>return Ok(signal?),
@@ -662,6 +685,15 @@ pub async fn run(mut o: Options) -> Result<i32> {
     } else {
         (rx, done)
     };
+    // Only total-dependent replacements change the meaning of earlier jobs
+    // when more input is appended. Keep other fingerprints stable.
+    if uses_total && !o.logs.template.is_empty() {
+        let total = o.template.total_jobs.context("missing job count")?;
+        o.logs.template.extend_from_slice(b"\0total\0");
+        o.logs
+            .template
+            .extend_from_slice(&(total as u64).to_le_bytes());
+    }
     let (rx, done) = if crate::fast::batched(&o) {
         crate::fast::batches(&o, (rx, done))
     } else {

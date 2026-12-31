@@ -12,6 +12,7 @@ use std::{
     collections::HashMap,
     fs::File,
     io::{self, BufRead, BufReader, Cursor, Read, Seek, SeekFrom, Write},
+    path::Path,
     sync::Arc,
 };
 use tempfile::SpooledTempFile;
@@ -21,6 +22,22 @@ use tokio::sync::{
 };
 
 type Row = Vec<Vec<u8>>;
+
+pub(crate) fn spool(limit: usize, tmpdir: Option<&Path>) -> SpooledTempFile {
+    match tmpdir {
+        Some(dir) => SpooledTempFile::new_in(limit, dir),
+        None => SpooledTempFile::new(limit),
+    }
+}
+
+/// Check input syntax before opening logs or reading any source.
+pub(crate) fn validate_options(opts: &InputOptions, tee: bool) -> Result<()> {
+    Columns::new(opts)?;
+    if opts.pipe || opts.pipepart {
+        pipe::validate_options(opts, tee)?;
+    }
+    Ok(())
+}
 
 pub(crate) fn validate_group_by(opts: &InputOptions) -> Result<()> {
     pipe::validate_group_by(opts)
@@ -62,8 +79,9 @@ pub(crate) fn count_jobs(
     mut rx: Receiver<Job>,
     tx: Sender<Job>,
     mut total: oneshot::Sender<usize>,
+    tmpdir: Option<&Path>,
 ) -> Result<()> {
-    let mut replay = Replay::default();
+    let mut replay = Replay::new(tmpdir);
     let mut first_headers = None;
     let mut count = 0;
     // The upstream reader can remain blocked on an open stdin indefinitely.
@@ -168,7 +186,7 @@ pub fn produce(mut opts: InputOptions, tx: Sender<Job>) -> Result<()> {
         groups
             .last_mut()
             .unwrap()
-            .push(Table::new(input, &opts, &columns)?);
+            .push(Table::new(input, &opts, &columns));
     }
 
     // The final count is unknown until after batching. Reserve enough
@@ -194,7 +212,7 @@ pub fn produce(mut opts: InputOptions, tx: Sender<Job>) -> Result<()> {
         retained: 0,
     };
     let mut shuffled = Vec::new();
-    let mut replay = Replay::default();
+    let mut replay = Replay::new(opts.tmpdir.as_deref());
     let sender = jobs.tx.clone();
     // GNU shuffles the records, including barriers, before job packing.
     let mut pack = |row: Row| -> Result<bool> {
@@ -272,6 +290,7 @@ impl Columns {
             _ => None,
         };
         let csv_delimiter = if opts.csv {
+            ensure!(sep.len() == 1, "--csv requires a single-byte delimiter");
             Some(match colsep {
                 None => b',',
                 Some("\\t") => b'\t',
@@ -519,15 +538,11 @@ struct Table {
 }
 
 impl Table {
-    fn new(input: BufReader<Box<dyn Read>>, opts: &InputOptions, cols: &Columns) -> Result<Self> {
+    fn new(input: BufReader<Box<dyn Read>>, opts: &InputOptions, cols: &Columns) -> Self {
         let records = if let Some(sep) = cols.csv_delimiter {
             let mut builder = csv::ReaderBuilder::new();
             builder.has_headers(false).flexible(true).delimiter(sep);
             if cols.sep != b"\n" {
-                ensure!(
-                    cols.sep.len() == 1,
-                    "--csv requires a single-byte delimiter"
-                );
                 builder.terminator(csv::Terminator::Any(cols.sep[0]));
             }
             Records::Csv(Box::new(builder.from_reader(CsvInput {
@@ -542,11 +557,11 @@ impl Table {
         } else {
             Records::Delimited(input)
         };
-        Ok(Self {
+        Self {
             records,
             done: false,
-            replay: Replay::default(),
-        })
+            replay: Replay::new(opts.tmpdir.as_deref()),
+        }
     }
 
     fn record(&mut self, opts: &InputOptions, cols: &Columns) -> Result<Option<Row>> {
@@ -622,17 +637,15 @@ struct Replay {
     remaining: usize,
 }
 
-impl Default for Replay {
-    fn default() -> Self {
+impl Replay {
+    fn new(tmpdir: Option<&Path>) -> Self {
         Self {
-            data: tempfile::spooled_tempfile(1 << 20),
+            data: spool(1 << 20, tmpdir),
             len: 0,
             remaining: 0,
         }
     }
-}
 
-impl Replay {
     fn push(&mut self, row: &Row) -> io::Result<()> {
         self.data.write_all(&row.len().to_le_bytes())?;
         for field in row {

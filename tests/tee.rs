@@ -18,6 +18,8 @@ fn start(dir: &Path, jobs: &str, command: &str, args: &[&str]) -> Child {
         .current_dir(dir)
         .env("HOME", dir)
         .env("PARALLEL_SHELL", "/bin/sh")
+        .arg("--tmpdir")
+        .arg(dir)
         .args(["--plain", "-k", "--pipe", "--tee", jobs, command, ":::"])
         .args(args)
         .stdin(Stdio::piped())
@@ -27,7 +29,7 @@ fn start(dir: &Path, jobs: &str, command: &str, args: &[&str]) -> Child {
         .unwrap()
 }
 
-fn finish(mut child: Child) -> Output {
+fn wait(mut child: Child) -> Output {
     let start = Instant::now();
     while child.try_wait().unwrap().is_none() {
         if start.elapsed() >= WAIT {
@@ -37,13 +39,45 @@ fn finish(mut child: Child) -> Output {
         }
         thread::sleep(Duration::from_millis(20));
     }
-    let out = child.wait_with_output().unwrap();
+    child.wait_with_output().unwrap()
+}
+
+fn finish(child: Child) -> Output {
+    let out = wait(child);
     assert!(
         out.status.success(),
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
     out
+}
+
+#[test]
+fn interrupt_removes_spool_while_stdin_is_still_open() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut child = start(tmp.path(), "-j1", "cat", &["A", "B"]);
+    let mut stdin = child.stdin.take().unwrap();
+    let data = b"input that must not remain on disk\n";
+    stdin.write_all(data).unwrap();
+    let start = Instant::now();
+    while !fs::read_dir(tmp.path())
+        .unwrap()
+        .flatten()
+        .any(|entry| fs::read(entry.path()).is_ok_and(|v| v == data))
+    {
+        if start.elapsed() >= WAIT || child.try_wait().unwrap().is_some() {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("input never reached the --tee spool");
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    // SAFETY: signal only the child started by this test.
+    assert_eq!(unsafe { libc::kill(child.id() as i32, libc::SIGINT) }, 0);
+    let out = wait(child);
+    drop(stdin);
+    assert_eq!(out.status.code(), Some(130), "{out:?}");
+    assert!(fs::read_dir(tmp.path()).unwrap().next().is_none());
 }
 
 #[test]

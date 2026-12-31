@@ -649,6 +649,7 @@ mod tests {
         ui.tui = true;
         let mut a = Attempt {
             seq: 1,
+            original_slot: 1,
             slot: 1,
             attempt: 1,
             command: b"false".to_vec(),

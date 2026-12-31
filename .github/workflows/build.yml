@@ -1,25 +1,93 @@
 name: Build binaries
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
 permissions:
   contents: read
+
 jobs:
   binary:
+    if: github.event_name == 'workflow_dispatch' || github.event.created
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Select the native host for rust-toolchain.toml
+        shell: bash
+        env:
+          EXPECTED: ${{ matrix.target }}
+        run: |
+          rustup set default-host "$EXPECTED"
+          rustc -vV | tr -d '\r' | grep -Fx "host: $EXPECTED"
       - run: cargo test --locked
       - run: cargo build --release --locked
-      - uses: actions/upload-artifact@v4
+      - name: Package and test the extracted binary
+        shell: bash
+        run: |
+          py=python3
+          if [[ "$RUNNER_OS" == Windows ]]; then py=python; fi
+          "$py" scripts/package.py
+      - uses: actions/upload-artifact@v7
         with:
-          name: rarallel-${{ runner.os }}-${{ runner.arch }}
-          path: |
-            target/release/rarallel
-            target/release/rarallel.exe
-            README.md
-            LICENSE
-            man/rarallel.1
-            docs/*.md
-            docs/prompts/*.md
+          path: target/dist/rarallel-*
+          archive: false
+          if-no-files-found: error
+
+  checksums:
+    needs: binary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 -B scripts/test_package.py
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: rarallel-*
+          path: target/dist
+          merge-multiple: true
+          skip-decompress: true
+      - run: python3 scripts/package.py --checksums
+      - uses: actions/upload-artifact@v7
+        with:
+          path: target/dist/SHA256SUMS
+          archive: false
+          if-no-files-found: error
+
+  draft:
+    needs: checksums
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: target/dist
+          merge-multiple: true
+          skip-decompress: true
+      - name: Create a draft prerelease
+        working-directory: target/dist
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check --strict SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" rarallel-* SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease \
+            --title "rarallel ${GITHUB_REF_NAME#v}" --generate-notes

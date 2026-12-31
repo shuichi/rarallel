@@ -1,10 +1,12 @@
 //! Admission limits, command budgets and barriers. Each program gets a
 //! fresh directory, including its own jobs file and semaphore storage.
+#[path = "common/bounded.rs"]
+mod bounded;
+
 use std::{
     fs,
-    io::Write,
     path::Path,
-    process::{Command, Output, Stdio},
+    process::{Command, Output},
 };
 
 const BIN: &str = env!("CARGO_BIN_EXE_rarallel");
@@ -22,20 +24,13 @@ fn run(program: &Path, args: &[&str], data: &[u8]) -> Output {
         .env("PARALLEL_SHELL", "/bin/sh");
     #[cfg(windows)]
     cmd.env("PARALLEL_SHELL", "cmd.exe");
-    let mut child = cmd
-        .current_dir(dir)
+    cmd.current_dir(dir)
         .env("LC_ALL", "C")
         .env("HOME", dir)
         .env("PARALLEL_HOME", dir)
         .args(["--plain", "-k", "-j1"])
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(data).unwrap();
-    child.wait_with_output().unwrap()
+        .args(args);
+    bounded::run(cmd, data)
 }
 
 #[test]

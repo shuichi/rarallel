@@ -30,6 +30,8 @@ each input line is a shell command.
       --bin, --shard COL   Route by numeric or hashed key to fixed workers
       --tee                Send the same input to each job, spooling if needed
       --block-timeout TIME Flush complete --pipe records (whole seconds, >= 1)
+                           Negative --block needs the entire input and waits for EOF
+      --tmpdir DIR         Store temporary input and output data in DIR
       --milestone TEXT     Wait for prior jobs at this input marker
       --semaphore --id ID  Limit concurrent rarallel invocations sharing ID
       --fg, --bg           Run in foreground (required on Windows) or background
@@ -60,12 +62,14 @@ each input line is a shell command.
       --timeout TIME       Seconds, d/h/m/s duration or median percentage
       --halt WHEN,COND     Example: --halt soon,fail=1
       --retries N          Max attempts per job (0 unlimited, accepts {1})
-      --fast               Batch shell jobs (tags/TSV use individual jobs)
+      --fast               Batch shell jobs (individual jobs with -p, tags or TSV)
       --results PATH       Save outputs (tables also written under --dry-run)
+                           Pipe blocks without arguments use PATH/SEQ/
                            Keep outputs separate from inputs and logs
       --joblog FILE        Write a GNU-compatible TSV joblog
       --resume             Skip logged jobs
       --resume-failed      Skip successful jobs
+                           Sequence-based resume cannot use --shuf or --shard
       --retry-failed       Replay failed commands from a trusted joblog
       --plain              Ignore profiles and $PARALLEL
       --shell-completion S Completions for auto, bash, zsh, powershell or pwsh
