@@ -691,7 +691,7 @@
     <div class="hero-shell">
       <section class="hero wrap" aria-labelledby="title">
         <div class="intro">
-          <div class="kicker"><span class="version">v0.2.0</span><span class="stage" lang="en">Experimental</span></div>
+          <div class="kicker"><span class="version">v0.2.1</span><span class="stage" lang="en">Experimental</span></div>
           <h1 id="title">rarallel<span class="period" aria-hidden="true"></span></h1>
           <h2 class="headline">並列処理を、もっとシンプルに。</h2>
           <p class="lead">GNU Parallel のローカル実行と互換性を目指す、<br>Rust 製の軽量なコマンドラインツールです。</p>
@@ -1771,7 +1771,7 @@ cargo build --locked --release</pre>
       const binary = windows ? '.\\target\\release\\rarallel.exe' : './target/release/rarallel';
       all('#try .binary').forEach(node => node.textContent = binary);
       $('#platform-note').textContent = windows ?
-        'Windows では PowerShell 7（pwsh.exe）を PATH に追加してください。現行版の Windows ARM64・x64 での実機検証は未実施です。' :
+        'Windows では PowerShell 7（pwsh.exe）を PATH に追加してください。Windows x64 で実行試験済みです。現行版の Windows ARM64 での実機検証は未実施です。' :
         'Apple Silicon 搭載の macOS で実行試験済みです。Linux x64 と WSL の実機検証は未実施です。';
       resetCopy($('[data-copy="try"]'));
     }

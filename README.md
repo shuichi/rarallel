@@ -51,7 +51,7 @@ cargo build --locked --release
 ```text
 $ rarallel
 
-  ///  rarallel 0.2.0
+  ///  rarallel 0.2.1
 
   Local parallel command runner written in Rust.
   GNU Parallel 20261222 almost compatible
@@ -362,5 +362,5 @@ python3 scripts/bench.py
 ### リリースの準備
 
 1. [Build binaries](https://github.com/shuichi/rarallel/actions/workflows/build.yml) を手動実行すると、4 環境でテストとビルドを行い、アーカイブと `SHA256SUMS` を Actions の成果物に保存します。リリースは作成しません。手元ではリリースビルド後に `python3 scripts/package.py` を実行すると、現在の環境のアーカイブを展開して動作を確認し、`target/dist/` に保存します。
-2. `Cargo.toml` のバージョンに `v` を付けた新しいタグ（例 `v0.2.0`）を push すると、同じ検証の後に、5 ファイルを添付したプレリリースの下書きを作成します。タグとバージョンが一致しない場合は失敗します。
+2. `Cargo.toml` のバージョンに `v` を付けた新しいタグ（例 `v0.2.1`）を push すると、同じ検証の後に、5 ファイルを添付したプレリリースの下書きを作成します。タグとバージョンが一致しない場合は失敗します。
 3. 同じコミットの CI 結果、添付ファイル、リリースノートを確認し、GitHub Releases で手動公開します。公開後、サイトのダウンロード画面に 4 種類のアーカイブと `SHA256SUMS` がそろった最新の公開版が表示されます。
