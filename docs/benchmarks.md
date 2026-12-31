@@ -1,6 +1,6 @@
 # ローカル性能測定
 
-2026-12-31 に Apple Silicon の macOS で計測しました。比較対象は GNU Parallel 20261222、ビルドは Rust 1.101.0 の release プロファイルです。どちらも `--plain --will-cite`、`PARALLEL_SHELL=/bin/sh` を使用し、標準出力を破棄しました。最初の 1 回を除く 3 回の中央値です。
+2026-12-31 に Apple Silicon の macOS で計測しました。比較対象は GNU Parallel 20261222、ビルドは Rust 1.101.0 の release プロファイルです。計測時は両方に `--plain --will-cite`、`PARALLEL_SHELL=/bin/sh` を指定し、標準出力を破棄しました。最初の 1 回を除く 3 回の中央値です。
 
 | 処理 | GNU Parallel | rarallel | 経過時間の比（GNU / rarallel） |
 |---|---:|---:|---:|
@@ -8,7 +8,7 @@
 | `-j4 true` に 1,000 行 | 3,526.74 ms | 908.23 ms | 3.9 倍 |
 | `-j4 --pipe --block 1M cat` に 16 MiB | 399.42 ms | 90.34 ms | 4.4 倍 |
 
-`cargo build --release --locked` の後に `python3 scripts/bench.py` で測定できます。起動コストの比率が高いケースを選んでいます。長時間の計算やディスク待ちの多い処理、別の OS で同じ比率になる保証はありません。
+`cargo build --release --locked` の後に `python3 scripts/bench.py` で測定できます。現在の測定スクリプトでは両方に `--plain` のみを指定して設定ファイルと引用案内の影響を除きます。起動コストの比率が高いケースを選んでいます。長時間の計算やディスク待ちの多い処理、別の OS で同じ比率になる保証はありません。
 
 ## 入出力の負荷試験
 

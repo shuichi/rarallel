@@ -20,16 +20,27 @@ def test(binary, root):
     env.pop("PARALLEL", None)
 
     def run(args, data=b"", code=0, stderr=b""):
+        # A bare invocation must have no flags, even --plain.
+        cmd = [str(binary), "--plain", *args] if args else [str(binary)]
+        child_env = env if args else dict(env, HOME=str(root), USERPROFILE=str(root),
+                                          XDG_CONFIG_HOME=str(root), XDG_CONFIG_DIRS="")
         proc = subprocess.run(
-            [str(binary), "--plain", *args], input=data, cwd=work, env=env,
+            cmd, input=data, cwd=work, env=child_env,
             capture_output=True, timeout=30
         )
         assert proc.returncode == code, (args, proc.returncode, proc.stderr[:1000])
         assert proc.stderr == stderr, (args, proc.stderr[:1000])
         return proc.stdout
 
+    assert run([]) == b""
+    assert run([], b"echo ready\n").splitlines() == [b"ready"]
+    assert run([], b"exit 2\n", code=1) == b""
+    version = run(["--version"])
+    assert version == run(["-V"]) and version.startswith(b"rarallel ")
+    assert len(version.splitlines()) == 1 and b"\x1b" not in version
     assert run(["--min-version", "20261222"]).strip() == b"20261222"
     assert run(["--min-version", "99999999"], code=255).strip() == b"20261222"
+    print("PASS piped commands without arguments and version output")
     python = ["--exec", sys.executable, "-c"]
     args = ["a b", "日本語", "ab'c", "dollar$1", "%TEMP%", "a&b", 'a"b', "trail\\"]
     out = run(["-kj3", "--tui", *python, "import sys;print(sys.argv[1])", "{}", ":::", *args])

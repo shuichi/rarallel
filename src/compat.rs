@@ -32,7 +32,6 @@ pub enum Action {
     MinVersion(i64),
     MaxLength,
     RecordEnv,
-    Citation,
     Embed,
     Combine(PathBuf, Vec<OsString>),
 }
@@ -146,13 +145,6 @@ pub fn run(action: &Action, o: &Options) -> Result<i32> {
         }
         Action::MaxLength => writeln!(io::stdout(), "{}", command_limits(o).0)?,
         Action::RecordEnv => record_env()?,
-        Action::Citation => {
-            writeln!(
-                io::stderr(),
-                "rarallel {} (local parallel runner)\nGNU Parallel reference implementation:\n@software{{tange_2026_25784212,\n  author = {{Tange, Ole}},\n  title = {{GNU Parallel 20261222 ('TRACE')}},\n  year = {{2026}},\n  doi = {{10.5281/zenodo.25784212}}\n}}",
-                env!("CARGO_PKG_VERSION")
-            )?;
-        }
         Action::Embed => crate::bundle::embed()?,
         Action::Combine(dest, flags) => crate::bundle::combine(dest, flags, o)?,
     }

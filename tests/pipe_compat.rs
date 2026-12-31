@@ -30,7 +30,7 @@ fn command(program: &Path, dir: &Path) -> Command {
         .env("PARALLEL_SHELL", "/bin/sh")
         .env_remove("PARALLEL")
         .env("LC_ALL", "C")
-        .args(["--plain", "--will-cite", "-k", "-j2"])
+        .args(["--plain", "-k", "-j2"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -303,7 +303,7 @@ fn sized(program: &Path, dir: &Path, bytes: usize, args: &[&str]) -> Output {
         .env("PATH", "/usr/bin:/bin")
         .env("PARALLEL_SHELL", "/bin/sh")
         // Dry runs also finish out of order in GNU. Isolate size boundaries.
-        .args(["--plain", "--will-cite", "-j2", "-k", "--dry-run", "-s"])
+        .args(["--plain", "-j2", "-k", "--dry-run", "-s"])
         .arg((bytes + overhead).to_string())
         .args(args)
         .output()

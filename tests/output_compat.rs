@@ -25,7 +25,7 @@ fn run(program: impl AsRef<Path>, args: &[&str]) -> Output {
         .env("PARALLEL_SHELL", "/bin/sh")
         .env("LC_ALL", "C")
         .env("TMPDIR", dir.path())
-        .args(["--plain", "--will-cite", "-j1"])
+        .args(["--plain", "-j1"])
         .args(args)
         .stdin(Stdio::null())
         .output()

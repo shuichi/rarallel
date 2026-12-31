@@ -8,7 +8,14 @@ macOS（Apple Silicon）で実行試験を行い、**Windows ARM64 ネイティ�
 
 ## 正式サポート対象外のオプション
 
-rarallel は GNU Parallel 20261222 で廃止されたオプションと、`--exit`（`-x`）、`--session` を **未定義オプション** として扱います。別名も含め、指定すると標準エラーに `unknown option` を表示し、ジョブを起動せずに終了コード `255` を返します。
+rarallel は次の指定とその別名を **未定義オプション** として扱います。指定すると標準エラーに `unknown option` を表示し、ジョブを起動せずに終了コード `255` を返します。
+
+- GNU Parallel 20261222 で廃止されたオプション
+- `--exit`（`-x`）、`--session`
+- `--citation`（`--bibtex`）
+- `--will-cite`（`--willcite`、`--nn`、`--nonotice`、`--no-notice`）
+
+rarallel は通常のジョブ実行時に引用案内を表示しません。移行時は、スクリプトだけでなく設定ファイルや環境変数 `PARALLEL` からも `--will-cite` やその別名を外してください。`--plain` を指定すると、設定ファイルと `PARALLEL` の指定をすべて無視します。
 
 ## ビルド
 
@@ -19,6 +26,23 @@ cargo build --locked --release
 ```
 
 `rust-toolchain.toml` で Rust 1.101.0 と Edition 2024 を使うプロジェクトです。ビルドには SQLite 用の C コンパイラも必要です。実行時は OS ごとにビルドした単一バイナリと、使用するシェル・ジョブの実行ファイルがあれば動作します。GNU Parallel や Perl は比較試験専用です。Windows の実行ファイルは `target\release\rarallel.exe` です。
+
+## 引数なしで起動する
+
+端末で `rarallel` だけを実行すると、アイコンとバージョン、ヘルプの案内を表示し、入力を待たずに終了します。
+
+```text
+$ rarallel
+
+  ///  rarallel 0.2.0
+
+  Local parallel command runner written in Rust.
+  GNU Parallel 20261222 compatible (experimental)
+
+  Run 'rarallel --help' for usage.
+```
+
+案内を表示するのは、**標準入力と標準出力がともに端末の場合だけ**です。どちらかがパイプやファイルなら、従来どおり入力行をシェルコマンドとして実行します。端末からコマンドを手入力するには `rarallel -j2` のようにオプションを指定してください。バージョンを 1 行で取得するには `rarallel --version` を使います。
 
 ## 使用例
 
@@ -148,6 +172,16 @@ rarallel -j2 --filter '{} % 2 == 0' --template 'params.in=run-{#}.ini' \
 ## 別のマシンで検証する
 
 Codex 用の [Windows x64 ネイティブ版の検証プロンプト](docs/prompts/windows-x64.md) と [Linux・WSL 版の検証プロンプト](docs/prompts/linux-wsl.md) を用意しています。各ファイルには、実行コマンド、障害の切り分け、テスト結果の保存先をまとめています。
+
+## GNU Parallel への敬意と感謝
+
+rarallel は、[GNU Parallel](https://www.gnu.org/software/parallel/) の設計と、20261222 版（TRACE）のローカル実行時の挙動を参考に、Rust で独自に実装した並列実行ツールです。
+
+`:::` で入力を並べ、`{}` でその値をコマンドに埋め込む。こうした簡潔な記法で、使い慣れたコマンドを並列実行できる設計から、多くを学びました。原作者の Ole Tange 氏と、GNU Parallel の発展に貢献してきた皆さまに、深い敬意と感謝を表します。
+
+rarallel は GNU Parallel とは独立したプロジェクトです。
+
+Ole Tange. *GNU Parallel*. Zenodo. [10.5281/zenodo.24480926](https://doi.org/10.5281/zenodo.24480926)（全バージョン共通の DOI）
 
 ## 開発と検証
 

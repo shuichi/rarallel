@@ -22,7 +22,7 @@ fn invoke(program: &Path, args: &[&str], data: &[u8], dir: &Path) -> Output {
         );
     }
     let mut child = invocation
-        .args(["--plain", "--will-cite"])
+        .arg("--plain")
         .args(args)
         .current_dir(dir)
         .env_remove("PARALLEL")

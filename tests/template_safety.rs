@@ -16,7 +16,7 @@ fn runner(binary: &Path, dir: &Path) -> Command {
         .env_remove("PARALLEL")
         .env("LC_ALL", "C")
         .stdin(Stdio::null())
-        .args(["--plain", "--will-cite", "-k", "-j1"]);
+        .args(["--plain", "-k", "-j1"]);
     #[cfg(unix)]
     cmd.env("PARALLEL_SHELL", "/bin/sh");
     cmd

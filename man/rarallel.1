@@ -20,6 +20,17 @@ rarallel \- run commands concurrently on the local computer
 Put all runner options before the command.
 Unambiguous prefixes of GNU long options are accepted from two characters.
 Use full option names in scripts.
+.PP
+With no arguments and both standard input and standard output connected to
+terminals, rarallel prints its version and a help hint to standard output
+and exits successfully without reading configuration or input.
+Set
+.B NO_COLOR
+to a nonempty value to disable the icon color.
+Use an option such as
+.B \-j2
+to enter commands at the terminal.
+.PP
 By default, each line of standard input supplies an argument to a job.
 If the command has no replacement strings, rarallel appends
 .BR {} .
@@ -461,6 +472,19 @@ Shell quoting, paths and process control depend on the platform.
 Check an existing script with
 .B \-\-check
 before replacing its runner.
+.SH ACKNOWLEDGEMENTS
+rarallel is an independent Rust implementation inspired by the design
+and local execution behavior of GNU Parallel 20261222 ('TRACE').
+We thank Ole Tange, the original author, and all GNU Parallel contributors.
+.PP
+GNU Parallel is available at
+.UR https://www.gnu.org/software/parallel/
+.UE .
+The
+.UR https://doi.org/10.5281/zenodo.24480926
+GNU Parallel DOI
+.UE
+covers all versions.
 .SH SEE ALSO
 .BR parallel (1),
 .BR xargs (1)

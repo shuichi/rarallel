@@ -41,7 +41,7 @@ python3 scripts/compatibility.py --check
   GNU_PARALLEL="$PWD/target/parallel-20261222/src/parallel" cargo test --locked --tests -- --ignored --nocapture
   ```
 
-- **試験の隔離**　GNU 比較は一時ディレクトリ内で `HOME` と `PARALLEL_HOME` を分離し、`--plain --will-cite`、`PARALLEL_SHELL=/bin/sh`、`LC_ALL=C` を使います。決定的な出力は両ストリームの生バイト列と終了状態で比較します。割り当てが変動する `--shard` では同一キーの同居と全レコードの保存を検査します。
+- **試験の隔離**　GNU 比較は一時ディレクトリ内で `HOME` と `PARALLEL_HOME` を分離し、両方に `--plain`、`PARALLEL_SHELL=/bin/sh`、`LC_ALL=C` を使います。GNU Parallel 20261222 では `--plain` だけで引用案内を抑制できます。決定的な出力は両ストリームの生バイト列と終了状態で比較します。割り当てが変動する `--shard` では同一キーの同居と全レコードの保存を検査します。
 - **自動差分試験**　参照版とリリース版を用意し、`python3 scripts/differential.py` で一括比較します。`--case csv` で系列を、`--case csv-6-0-0` で単一ケースを再現できます。全 29 系列 12,000 件のうち `--quick` で 1,202 件を再現可能な形で抽出します。出力先に関わる変更ではファイルの内容と空ディレクトリの有無も検査します。差分は意図的なものも含め `target/differential.jsonl` に記録し、`--strict` で全差分を失敗にできます。再現時は `--report` で別の保存先を指定し、初回の記録を残してください。
 - **実機試験**　`cargo build --locked --release` 後、3 OS 共通で `python3 scripts/portable.py`、Unix では追加で `python3 scripts/smoke.py` と `RARALLEL_BIN=target/release/rarallel python3 scripts/test_terminal.py -v` を使います。tmux の試験には `PARALLEL_TMUX` に実行ファイルのパスを指定します。Windows では Python の起動名を環境に合わせます。詳細は [Windows x64](docs/prompts/windows-x64.md) と [Linux・WSL](docs/prompts/linux-wsl.md) を参照してください。
 - **完了報告**　実行した環境、成功・失敗、未実施の試験、残る差異を明記します。クロスターゲットの型検査と実機での実行結果は区別してください。

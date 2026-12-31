@@ -16,7 +16,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 CSV = ROOT / "target/Text-CSV-2.06/lib"
 PRINT = ("printf", "'[%s]\\n'")
-COMMON = ("--plain", "--will-cite", "-j1", "-k")
+COMMON = ("--plain", "-j1", "-k")
 
 
 @dataclass(frozen=True)

@@ -19,7 +19,7 @@ fn invoke(root: &Path, program: &Path, args: &[&str]) -> Output {
         .env("HOME", root)
         .env("PARALLEL_HOME", root)
         .env("LC_ALL", "C")
-        .args(["--plain", "--will-cite", "-j1", "-k"])
+        .args(["--plain", "-j1", "-k"])
         .args(args)
         .stdin(Stdio::null())
         .output()

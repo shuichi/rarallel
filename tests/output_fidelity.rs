@@ -13,7 +13,7 @@ const LAST: &str = "1\t:\t1.00\t     0.001\t0\t2\t0\t0\techo a";
 fn command(program: &Path, dir: &Path) -> Command {
     let mut c = Command::new(program);
     c.current_dir(dir)
-        .args(["--plain", "--will-cite", "-j1", "-k"])
+        .args(["--plain", "-j1", "-k"])
         .env_remove("PARALLEL")
         .env("HOME", dir)
         .env("PARALLEL_HOME", dir)

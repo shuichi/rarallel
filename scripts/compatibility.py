@@ -14,7 +14,7 @@ assert "max-procs" in accepted and "ssh" not in accepted
 # Keep a known bug in "要改善" until its reproducer passes.
 limited = set("""bin block-timeout col-sep env fast filter group-by match max-chars
 max-procs plus regexp retries shard tee timeout work-dir""".split())
-intentional = set("""version bibtex debug sshlogin
+intentional = set("""version debug sshlogin
 bar cleanup compress csv eta interactive latest-line link milestone progress recordenv
 results shebang template unsafe use-compress-program use-decompress-program""".split())
 platform = set("""combineexec embed memsuspend memfree tmux tmux-pane
@@ -35,7 +35,6 @@ notes = {
     "min-version": "互換対象の 20261222 を返す。実装の充足度はこの表を参照",
     "show-limits": "OS と環境に依存。Windows はシェルと起動引数を考慮した概算",
     "max-line-length-allowed": "Unix は外部 echo で実測。Windows は cmd.exe 8191、その他 32767 UTF-16 単位",
-    "bibtex": "GNU 参照版の書誌を表示。対話式の同意記録は行わない",
     "debug": "init, run, autojobs, limit, all。内部診断の内容は異なる",
     "embed": "POSIX 用の自己展開する parallel 関数。env_parallel と parset は含まない",
     "combineexec": "POSIX 用。実行ファイルを同梱し、新規ファイルを生成。展開に base64 が必要",

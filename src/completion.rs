@@ -3,12 +3,12 @@
 use anyhow::{Result, bail};
 
 const FLAGS: &str = "
--h --help -V --version --plain --gnu --will-cite --silent
+-h --help -V --version --plain --gnu --silent
 --use-cores-instead-of-threads --use-cpus-instead-of-cores --use-sockets-instead-of-threads
 --number-of-cores --number-of-cpus --number-of-sockets --number-of-threads --noswap
 --tty -o --open-tty --interactive -p --tmux --tmux-pane --shebang
 --compress --color --color-failed --ctag --latest-line --cleanup --record-env
---show-limits --max-line-length-allowed --citation --embed --unsafe
+--show-limits --max-line-length-allowed --embed --unsafe
 --semaphore --wait --fg --bg -k --keep-order --no-keep-order --group -u --ungroup
 --line-buffer --lb --tag --files --files0 -v -t --verbose --dry-run -0 --null
 --link -r --no-run-if-empty --skip-first-line --xargs -m -X --csv --shuf --shuffle
@@ -226,6 +226,13 @@ mod tests {
                 "--exit",
                 "-x",
                 "--session",
+                "--citation",
+                "--bibtex",
+                "--will-cite",
+                "--willcite",
+                "--nn",
+                "--nonotice",
+                "--no-notice",
             ] {
                 assert!(!has_option(option), "{shell} unexpectedly offers {option}");
             }

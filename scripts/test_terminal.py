@@ -24,8 +24,9 @@ class TerminalTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         self.env = dict(os.environ, HOME=directory.name, PARALLEL_HOME=directory.name,
+                        XDG_CONFIG_HOME=directory.name, XDG_CONFIG_DIRS="",
                         PARALLEL_SHELL="/bin/sh", SHELL="/bin/sh", TERM="xterm-256color")
-        for key in ("TMUX", "TMUX_PANE", "PARALLEL"):
+        for key in ("TMUX", "TMUX_PANE", "PARALLEL", "NO_COLOR"):
             self.env.pop(key, None)
 
     def tty(self, args, replies=(), data=None):
@@ -39,7 +40,7 @@ class TerminalTests(unittest.TestCase):
             if data is not None:
                 with open("data", "rb") as src:
                     os.dup2(src.fileno(), 0)
-            os.execve(BIN, [str(BIN), "--plain", "--will-cite", *args], self.env)
+            os.execve(BIN, [str(BIN), "--plain", *args], self.env)
         received = b""
         sent = 0
         deadline = time.monotonic() + 8
@@ -69,6 +70,52 @@ class TerminalTests(unittest.TestCase):
             _, status = os.waitpid(pid, 0)
         self.assertEqual(sent, len(replies), received)
         return os.waitstatus_to_exitcode(status), received.replace(b"\r", b"")
+
+    def startup(self, *args, command=None, stdin_tty=True, stdout_tty=True, **env):
+        """Use the exact argv, keeping stderr separate from the terminal."""
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        if stdin_tty and command is not None:
+            attrs = termios.tcgetattr(slave)
+            attrs[3] &= ~termios.ECHO
+            termios.tcsetattr(slave, termios.TCSANOW, attrs)
+            os.write(master, command + b"\x04")  # EOF after the command line
+        result = subprocess.run(
+            [BIN, *args], cwd=self.root, env=dict(self.env, **env), timeout=5,
+            stdin=slave if stdin_tty else None, input=None if stdin_tty else command,
+            stdout=slave if stdout_tty else subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(result.returncode, 0, result)
+        self.assertEqual(result.stderr, b"")
+        if not stdout_tty:
+            return result.stdout
+        self.assertTrue(select.select([master], [], [], 1)[0], "no terminal output")
+        output = b""
+        while select.select([master], [], [], 0)[0]:
+            output += os.read(master, 4096)
+        return output.replace(b"\r", b"")
+
+    def test_startup_banner(self):
+        version = self.startup("--version")
+        self.assertRegex(version, rb"^rarallel [^ ]+ \(GNU Parallel 20261222 local compatibility, experimental\)\n\Z")
+        colored = b"\x1b[38;2;253;80;27m///\x1b[0m"
+        banner = self.startup()
+        self.assertEqual(banner, b"\n  " + colored + b"  " + version.partition(b" (")[0] + b"\n\n"
+                         b"  Local parallel command runner written in Rust.\n"
+                         b"  GNU Parallel 20261222 compatible (experimental)\n\n"
+                         b"  Run 'rarallel --help' for usage.\n\n")
+        (self.root / "config").write_text("--invalid-option\n")
+        self.assertEqual(self.startup(NO_COLOR="", PARALLEL="--invalid-option"), banner)
+        plain = banner.replace(colored, b"///")
+        self.assertNotIn(b"\x1b", plain)
+        self.assertEqual(self.startup(NO_COLOR="1"), plain)
+        self.assertEqual(self.startup(TERM="dumb"), plain)
+
+    def test_startup_reads_commands_with_redirection_or_options(self):
+        command = b"echo ready\n"
+        self.assertEqual(self.startup(command=command, stdin_tty=False), b"ready\n")
+        self.assertEqual(self.startup(command=command, stdout_tty=False), b"ready\n")
+        self.assertEqual(self.startup("-j1", command=command), b"ready\n")
 
     def test_tty_defaults_and_open_tty(self):
         command = "for i in 0 1 2; do if [ -t $i ]; then echo yes; else echo no; fi; done; : {}"

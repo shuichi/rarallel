@@ -18,7 +18,6 @@ basefile|bf=s
 basenameextensionreplace|bner=s
 basenamereplace|bnr=s
 bg
-bibtex|citation
 bin=s
 block-size|blocksize|block=s
 block-timeout|blocktimeout|bt=s
@@ -160,6 +159,5 @@ v
 verbose|t
 version|V
 wait
-will-cite|willcite|nn|nonotice|no-notice
 work-dir|workdir|wd=s
 xargs

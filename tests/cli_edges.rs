@@ -24,7 +24,7 @@ fn run(program: impl AsRef<OsStr>, shell: &str, args: &[&str]) -> Output {
         .env("SHELL", "/bin/sh")
         .env("PARALLEL_SHELL", shell)
         .env("LC_ALL", "C")
-        .args(["--plain", "--will-cite", "-k", "-j1"])
+        .args(["--plain", "-k", "-j1"])
         .args(args)
         .stdin(Stdio::null())
         .output()

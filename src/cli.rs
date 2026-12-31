@@ -699,7 +699,7 @@ pub fn parse(args: Vec<OsString>) -> Result<Options> {
         let val = v.to_string_lossy();
         let s = &*val;
         match k {
-            "plain" | "profile" | "gnu" | "will-cite" | "silent" => {}
+            "plain" | "profile" | "gnu" | "silent" => {}
             // Local jobs inherit the caller's environment without transferring it.
             "env" => {
                 if s.split(',').any(|var| var == "_") {
@@ -710,7 +710,6 @@ pub fn parse(args: Vec<OsString>) -> Result<Options> {
             "max-line-length-allowed" => o.action = Some(Action::MaxLength),
             "show-limits" => o.show_limits = true,
             "recordenv" => o.action = Some(Action::RecordEnv),
-            "bibtex" => o.action = Some(Action::Citation),
             "embed" => o.action = Some(Action::Embed),
             "combineexec" => o.action = Some(Action::Combine(v.into(), original.clone())),
             "debug" => o.debug = Some(s.to_owned()),

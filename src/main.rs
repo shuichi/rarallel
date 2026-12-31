@@ -1,14 +1,41 @@
 use anyhow::Result;
-use rarallel::{cli, scheduler};
-use std::io::{self, Write};
+use rarallel::{cli, compat, scheduler};
+use std::env;
+use std::io::{self, IsTerminal, Write};
+
+fn print_banner() -> io::Result<()> {
+    let color = env::var_os("NO_COLOR").is_none_or(|s| s.is_empty())
+        && env::var_os("TERM").is_none_or(|s| s != "dumb");
+    #[cfg(windows)]
+    let color = color && crossterm::ansi_support::supports_ansi();
+    let icon = if color {
+        "\x1b[38;2;253;80;27m///\x1b[0m"
+    } else {
+        "///"
+    };
+    let mut out = io::stdout().lock();
+    writeln!(out, "\n  {icon}  rarallel {}\n", env!("CARGO_PKG_VERSION"))?;
+    writeln!(out, "  Local parallel command runner written in Rust.")?;
+    writeln!(
+        out,
+        "  GNU Parallel {} compatible (experimental)\n",
+        compat::REFERENCE
+    )?;
+    writeln!(out, "  Run 'rarallel --help' for usage.\n")
+}
 
 fn run() -> Result<i32> {
-    let opts = cli::parse(std::env::args_os().skip(1).collect())?;
+    let args: Vec<_> = env::args_os().skip(1).collect();
+    if args.is_empty() && io::stdin().is_terminal() && io::stdout().is_terminal() {
+        print_banner()?;
+        return Ok(0);
+    }
+    let opts = cli::parse(args)?;
     if let Some(action) = &opts.action {
-        return rarallel::compat::run(action, &opts);
+        return compat::run(action, &opts);
     }
     if opts.show_limits && !opts.check {
-        rarallel::compat::show_limits(&opts)?;
+        compat::show_limits(&opts)?;
     }
     if let Some(info) = opts.info {
         writeln!(io::stdout(), "{info}")?;
@@ -37,7 +64,7 @@ fn main() -> std::process::ExitCode {
         {
             return 141;
         }
-        if let Some(err) = e.downcast_ref::<rarallel::compat::Diagnostic>() {
+        if let Some(err) = e.downcast_ref::<compat::Diagnostic>() {
             let _ = writeln!(io::stderr(), "{err}");
         } else {
             let _ = writeln!(io::stderr(), "rarallel: Error: {e:#}");

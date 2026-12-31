@@ -2,7 +2,10 @@ Usage: rarallel [options] [command [arguments]] [::: values ...] [:::: files ...
        rarallel --pipe [--block SIZE] command
        rarallel --pipe-part -a FILE command
 
-Local parallel command runner. Without a command, input lines are shell commands.
+Local parallel command runner. With no arguments and both stdin and stdout
+on terminals, show the version and exit. Otherwise, if no command is given,
+each input line is a shell command.
+
   -j, --jobs N             Concurrency (N%, +/-N, +/-N%, 0, Nauto or file)
                            Reread a file to adjust the limit while running
       --load LIMIT         Load threshold or file (macOS/Linux)
@@ -82,3 +85,11 @@ Examples:
   rarallel --pipe --block 1MiB wc -l
 
 Experimental compatibility. SSH and inline Perl are unsupported.
+
+Acknowledgements:
+  rarallel is an independent Rust implementation inspired by the design
+  and local execution behavior of GNU Parallel 20261222 ('TRACE').
+  We thank Ole Tange, the original author, and all GNU Parallel contributors.
+
+  GNU Parallel: https://www.gnu.org/software/parallel/
+  All versions: https://doi.org/10.5281/zenodo.24480926

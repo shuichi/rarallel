@@ -128,6 +128,13 @@ fn removed_options_are_unknown_before_creating_files() {
         "--exit",
         "-x",
         "--session",
+        "--citation",
+        "--bibtex",
+        "--will-cite",
+        "--willcite",
+        "--nn",
+        "--nonotice",
+        "--no-notice",
     ] {
         check(&[flag]);
     }

@@ -14,7 +14,9 @@ assert skipped == 11
 table = re.sub(r"""['"]\.\s*['"]""", "", table)
 specs = re.findall(r"""(?m)^\s*\(?['"]([\w|-]+(?:[=:][sif])?)(?=\[|['"])""", table)
 assert len(specs) > 140
-# Exclude these two entries and their aliases from the local CLI.
+# Exclude these entries and their aliases from the local CLI.
+specs.remove("bibtex|citation")
 specs.remove("exit|x")
 specs.remove("session")
+specs.remove("will-cite|willcite|nn|nonotice|no-notice")
 pathlib.Path("src/gnu-options.txt").write_text("\n".join(sorted(set(specs))) + "\n")

@@ -45,7 +45,7 @@ fn command(program: &Path, dir: &Path) -> Command {
         .env("PARALLEL_HOME", dir)
         .env("PARALLEL_SHELL", "/bin/sh")
         .env("LC_ALL", "C")
-        .args(["--plain", "--will-cite", "-kj2"])
+        .args(["--plain", "-kj2"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

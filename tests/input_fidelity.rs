@@ -18,7 +18,7 @@ fn invoke(program: &Path, dir: &Path, args: &[&str], data: &[u8]) -> Output {
         command.env("PERL5LIB", csv);
     }
     let mut child = command
-        .args(["--plain", "--will-cite", "-j1"])
+        .args(["--plain", "-j1"])
         .args(args)
         .env_remove("PARALLEL")
         .env("HOME", dir)

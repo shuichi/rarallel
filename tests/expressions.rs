@@ -18,7 +18,7 @@ fn run(program: &Path, args: &[&str]) -> Output {
         .env_remove("PARALLEL")
         .env("LC_ALL", "C")
         .stdin(Stdio::null())
-        .args(["--plain", "--will-cite", "-j1", "-k"])
+        .args(["--plain", "-j1", "-k"])
         .args(args)
         .output()
         .unwrap()

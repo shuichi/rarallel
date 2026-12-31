@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as tmp:
             times = []
             for _ in range(4):
                 start = time.perf_counter()
-                subprocess.run([tool, "--plain", "--will-cite", *args], input=data, check=True,
+                subprocess.run([tool, "--plain", *args], input=data, check=True,
                                env=env, stdout=subprocess.DEVNULL, timeout=120)
                 times.append(time.perf_counter()-start)
             print(f"{name:16} {Path(tool).name:10} {statistics.median(times[1:])*1000:9.2f} ms", flush=True)

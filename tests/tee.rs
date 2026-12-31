@@ -18,16 +18,7 @@ fn start(dir: &Path, jobs: &str, command: &str, args: &[&str]) -> Child {
         .current_dir(dir)
         .env("HOME", dir)
         .env("PARALLEL_SHELL", "/bin/sh")
-        .args([
-            "--plain",
-            "--will-cite",
-            "-k",
-            "--pipe",
-            "--tee",
-            jobs,
-            command,
-            ":::",
-        ])
+        .args(["--plain", "-k", "--pipe", "--tee", jobs, command, ":::"])
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

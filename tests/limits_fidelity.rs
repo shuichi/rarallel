@@ -27,7 +27,7 @@ fn run(program: &Path, args: &[&str], data: &[u8]) -> Output {
         .env("LC_ALL", "C")
         .env("HOME", dir)
         .env("PARALLEL_HOME", dir)
-        .args(["--plain", "--will-cite", "-k", "-j1"])
+        .args(["--plain", "-k", "-j1"])
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
