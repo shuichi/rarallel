@@ -176,7 +176,7 @@ fn gnu_local() {
             &["-k", "--cat", r#"test "$PARALLEL_TMP" = {} && cat {}"#],
             b"cat data\n",
         ),
-        (&["--gnu", "echo", ":::", "a"], b""),
+        (&["--silent", "-vv", "echo", ":::", "a"], b""),
         (&["--min-version", "0"], b""),
         (&["--min-version", "20261222"], b""),
         (&["--minversion", "20991231"], b""),

@@ -32,6 +32,7 @@ notes = {
     "sshlogin": "ローカル指定の -S : のみ",
     "env": "ローカル環境は OS 標準の継承に従う。--env _ は ignored_vars を確認。シェル関数を他のシェル向けに再構築しない",
     "recordenv": "ignored_vars には受け取った環境変数名だけをソートして保存。GNU 内部変数は追加しない",
+    "silent": "指定順にかかわらず -v のコマンド表示を抑制。-t / --verbose と --dry-run の出力は維持",
     "min-version": "互換対象の 20261222 を返す。実装の充足度はこの表を参照",
     "show-limits": "OS と環境に依存。Windows はシェルと起動引数を考慮した概算",
     "max-line-length-allowed": "Unix は外部 echo で実測。Windows は cmd.exe 8191、その他 32767 UTF-16 単位",

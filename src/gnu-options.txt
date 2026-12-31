@@ -47,7 +47,6 @@ fg
 fifo
 filter-hosts|filterhosts|filter-host
 filter=s
-gnu
 group
 group-by|groupby=s
 halt-on-error|haltonerror|halt=s

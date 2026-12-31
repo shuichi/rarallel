@@ -221,7 +221,8 @@ def named_groups():
 
 def cleanup():
     for i, name in enumerate(("alpha", "a b", "a.b", "a/b", "0", "a'b", "水", "a&b", "1", "x")):
-        for j, opts in enumerate(((), ("--dry-run",), ("--silent",))):
+        silent = ("-v", "--silent") if i % 2 == 0 else ("--silent", "-v")
+        for j, opts in enumerate(((), ("--dry-run",), silent)):
             for k, cmd in enumerate(("echo {}", "echo {#}:{}", "echo {} >&2", "echo {}; exit 3")):
                 yield Case(f"cleanup-{i}-{j}-{k}", ("--cleanup",) + opts + (cmd, ":::", name))
 

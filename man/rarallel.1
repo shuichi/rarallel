@@ -324,6 +324,22 @@ A negative duration gives up without starting the command.
 Zero waits indefinitely.
 .SS Output and recovery
 .TP
+.B \-v
+Print each command to standard output before running it.
+.TP
+.BR \-t ", " \-\-verbose
+Print each command to standard error before running it.
+.TP
+.B \-\-silent
+Suppress only the command display requested by
+.BR \-v ,
+regardless of option order.
+Job output, warnings,
+.BR \-t ,
+and
+.B \-\-dry\-run
+are unaffected.
+.TP
 .BR \-\-color ", " \-\-color\-failed ", " \-\-ctag ", " \-\-ctag\-string
 Color lines, highlight failures or add colored tags.
 ANSI escapes are emitted even on redirected output.

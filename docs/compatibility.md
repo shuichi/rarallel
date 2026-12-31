@@ -6,7 +6,7 @@
 「試験内表記」は Rust 結合テストまたは差分・端末・移植性試験で指定名を検出した場合に記載します。GNU との一致の証明にはなりません。
 仕様として確定した範囲は [外部仕様](../SPEC.md#互換性の境界)、自動差分試験の対象と判定方法は [検証記録](validation.md) を参照してください。
 
-対応 87 件、制限付き対応 17 件、意図的差異 20 件、OS 制約 12 件、要改善 0 件、対象外 19 件。
+対応 86 件、制限付き対応 17 件、意図的差異 20 件、OS 制約 12 件、要改善 0 件、対象外 19 件。
 
 | 状態 | オプション・別名 | 試験内表記 | 備考 |
 |---|---|---|---|
@@ -51,7 +51,6 @@
 | 対応 | `--fifo` | あり | Unix のみ |
 | 対象外 | `--filter-hosts` `--filterhosts` `--filter-host` |  |  |
 | 制限付き対応 | `--filter` | あり | 符号・指数表記を含む数値、剰余、文字列、正規表現による比較。複数指定で論理積。汎用式は対象外 |
-| 対応 | `--gnu` | あり |  |
 | 対応 | `--group` | あり |  |
 | 制限付き対応 | `--group-by` `--groupby` | あり | 列番号・列名で連続する同値を保持。--pipe-part では暗黙のヘッダーはファイル先頭のみ、明示すると各ブロック。分割数は異なる場合あり。CSV キー探索は先頭 8 MiB |
 | 対応 | `--halt-on-error` `--haltonerror` `--halt` | あり |  |
@@ -127,7 +126,7 @@
 | 対応 | `--shell-quote` `--shellquote` `--shell_quote` | あり |  |
 | OS 制約 | `--show-limits` `--showlimits` | あり | OS と環境に依存。Windows はシェルと起動引数を考慮した概算 |
 | 対応 | `--shuf` | あり |  |
-| 対応 | `--silent` | あり |  |
+| 対応 | `--silent` | あり | 指定順にかかわらず -v のコマンド表示を抑制。-t / --verbose と --dry-run の出力は維持 |
 | 対応 | `--skip-first-line` `--skipfirstline` | あり |  |
 | 対応 | `--slotreplace` |  |  |
 | 対象外 | `--sql-and-worker` `--sqlandworker` |  |  |
@@ -159,8 +158,8 @@
 | 対応 | `--use-cpus-instead-of-cores` `--usecpusinsteadofcores` |  |  |
 | 意図的差異 | `--use-decompress-program` `--decompress-program` `--usedecompressprogram` `--decompressprogram` | あり | 空の指定は起動前に拒否。展開器の失敗による出力欠落を成功扱いしない |
 | 対応 | `--use-sockets-instead-of-threads` `--usesocketsinsteadofthreads` |  |  |
-| 対応 | `-v` |  |  |
-| 対応 | `--verbose` `-t` |  |  |
+| 対応 | `-v` | あり |  |
+| 対応 | `--verbose` `-t` | あり |  |
 | 意図的差異 | `--version` `-V` | あり | rarallel 自身のバージョンを表示 |
 | 対応 | `--wait` | あり | 同じキャッシュ内の rarallel のセマフォに空きができるまで待機 |
 | 制限付き対応 | `--work-dir` `--workdir` `--wd` | あり | 展開後に親も含め自動作成。--dry-run も対象。... は --tmpdir 配下に一時作成し、背景セマフォでは不可 |

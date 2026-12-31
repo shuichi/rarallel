@@ -96,6 +96,39 @@ fn progress_keeps_job_output_separate() {
 }
 
 #[test]
+fn silent_overrides_only_stdout_command_echo() {
+    let tmp = tempdir().unwrap();
+    let echo = |flags: &[&str]| {
+        let args = [flags, &["echo", ":::", "ok"]].concat();
+        run(tmp.path(), &args, 0)
+    };
+    // The shell's own line ending differs between cmd.exe and /bin/sh.
+    let normal = echo(&[]);
+    assert!(!normal.stdout.is_empty() && normal.stderr.is_empty());
+    let command = b"echo ok\n";
+    assert_eq!(
+        echo(&["-v"]).stdout,
+        [command.as_slice(), &normal.stdout].concat()
+    );
+    for flags in [
+        &["-v", "--silent"][..],
+        &["--silent", "-v"],
+        &["-v", "--silent", "-v"],
+        &["--silent", "-vv"],
+    ] {
+        assert_eq!(echo(flags), normal, "{flags:?}");
+    }
+    for trace in ["-t", "--verbose"] {
+        let out = echo(&["--silent", "-v", trace]);
+        assert_eq!(out.stdout, normal.stdout);
+        assert_eq!(out.stderr, command);
+    }
+    let dry = echo(&["--silent", "-v", "--dry-run"]);
+    assert_eq!(dry.stdout, command);
+    assert!(dry.stderr.is_empty());
+}
+
+#[test]
 fn removed_options_are_unknown_before_creating_files() {
     let tmp = tempdir().unwrap();
     let check = |flags: &[&str]| {
@@ -125,6 +158,7 @@ fn removed_options_are_unknown_before_creating_files() {
         "--noctrlc",
         "--sql",
         "--tollef",
+        "--gnu",
         "--exit",
         "-x",
         "--session",

@@ -3,7 +3,7 @@
 use anyhow::{Result, bail};
 
 const FLAGS: &str = "
--h --help -V --version --plain --gnu --silent
+-h --help -V --version --plain --silent
 --use-cores-instead-of-threads --use-cpus-instead-of-cores --use-sockets-instead-of-threads
 --number-of-cores --number-of-cpus --number-of-sockets --number-of-threads --noswap
 --tty -o --open-tty --interactive -p --tmux --tmux-pane --shebang
@@ -214,6 +214,7 @@ mod tests {
                 "--resume-verified",
                 "--pipe-part",
                 "--xargs",
+                "--silent",
                 "-X",
             ] {
                 assert!(has_option(option), "{shell} missing {option}");
@@ -223,6 +224,7 @@ mod tests {
                 "--sshlogin",
                 "--transfer",
                 "--tollef",
+                "--gnu",
                 "--exit",
                 "-x",
                 "--session",

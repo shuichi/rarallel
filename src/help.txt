@@ -53,6 +53,9 @@ each input line is a shell command.
       --tmux, --tmux-pane  Show jobs in private tmux windows or panes
   -q, --quote              Quote command words
       --plus               More replacements, e.g. {slot-1}, {seq*2}, {seq/3}
+  -v                       Print commands to stdout before running them
+  -t, --verbose            Print commands to stderr before running them
+      --silent             Suppress only -v, regardless of option order
       --dry-run            Print commands without running them
       --timeout TIME       Seconds, d/h/m/s duration or median percentage
       --halt WHEN,COND     Example: --halt soon,fail=1

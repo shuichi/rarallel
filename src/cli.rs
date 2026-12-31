@@ -657,6 +657,8 @@ pub fn parse(args: Vec<OsString>) -> Result<Options> {
     let mut match_patterns = Vec::new();
     let has = |name: &str| flags.iter().any(|f| f.0 == name);
     let unsafe_env = has("unsafe");
+    // --silent overrides -v in either order, but leaves -t/--verbose intact.
+    let silent = has("silent");
     let mut completion = None;
     let default_tag = has("tag") || has("ctag");
     let mut colored_tag = None;
@@ -699,7 +701,7 @@ pub fn parse(args: Vec<OsString>) -> Result<Options> {
         let val = v.to_string_lossy();
         let s = &*val;
         match k {
-            "plain" | "profile" | "gnu" | "silent" => {}
+            "plain" | "profile" | "silent" => {}
             // Local jobs inherit the caller's environment without transferring it.
             "env" => {
                 if s.split(',').any(|var| var == "_") {
@@ -859,7 +861,7 @@ pub fn parse(args: Vec<OsString>) -> Result<Options> {
             "output-as-files0" => o.files = Some(0),
             "tmpdir" => o.tmpdir = v.into(),
             "work-dir" => o.workdir = Some(v),
-            "v" => o.verbose = true,
+            "v" => o.verbose = !silent,
             "verbose" => o.trace = true,
             "dry-run" => o.logs.dry_run = true,
             "null" => o.input.delimiter = Some(vec![0]),
