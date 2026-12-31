@@ -1,0 +1,84 @@
+Usage: rarallel [options] [command [arguments]] [::: values ...] [:::: files ...]
+       rarallel --pipe [--block SIZE] command
+       rarallel --pipe-part -a FILE command
+
+Local parallel command runner. Without a command, input lines are shell commands.
+  -j, --jobs N             Concurrency (N%, +/-N, +/-N%, 0, Nauto or file)
+                           Reread a file to adjust the limit while running
+      --load LIMIT         Load threshold or file (macOS/Linux)
+  -k, --keep-order         Emit grouped output in input order
+  -u, --ungroup            Stream output immediately
+      --line-buffer        Stream complete lines
+      --tag, --tagstring S Prefix lines (empty S or 0 disables custom prefix)
+  -a, --arg-file FILE      Read arguments from FILE, or - for standard input
+  -0, --null               NUL-terminated input
+  -d, --delimiter SEP      Input separator
+      --link               Link sources, cycling shorter inputs
+  -N N, -n N               Group arguments
+  -s, --max-chars SIZE     Limit estimated command length per job
+      --colsep REGEX       Split bytes into fields, keeping separator captures
+      --header :           Read column names from the first record
+      --csv                Parse CSV arguments with blank and multiline records
+                           In --pipe, CSV boundaries override -N and -n
+      --match REGEX        Expose matched groups as {1.1}, {1.2}, ...
+      --regexp             Treat --recstart and --recend as byte regexes
+      --group-by COL       Keep equal adjacent keys together by index or name
+                           Works with --pipe and --pipe-part
+      --bin, --shard COL   Route by numeric or hashed key to fixed workers
+      --tee                Send the same input to each job, spooling if needed
+      --block-timeout TIME Flush complete --pipe records (whole seconds, >= 1)
+      --milestone TEXT     Wait for prior jobs at this input marker
+      --semaphore --id ID  Limit concurrent rarallel invocations sharing ID
+      --fg, --bg           Run in foreground (required on Windows) or background
+      --wait               Wait for the named semaphore to become available
+      --filter EXPR        Filter inputs by comparison, modulo or regex
+                           Numbers may use exponents. All filters must match
+      --workdir DIR        Create job directories even under --dry-run
+                           Use ... for a temporary directory per attempt
+      --template SRC=DST   Write a file per job, even under --dry-run
+      --cleanup            Require new template files and remove after use
+                           Warn and continue without --template
+      --limit COMMAND      Control admission by exit status or mem/load/io
+      --memsuspend SIZE    Suspend younger jobs during memory pressure
+      --color, --ctag      Color output or include a colored tag
+      --color-failed       Highlight failed jobs
+      --compress           Compress buffered output via an external program
+      --latest-line        Show the most recent line per job
+  -p, --interactive        Confirm jobs at the controlling terminal
+  -o, --open-tty           Open the terminal for job input
+      --tty                Terminal input, defaults to -j1 and --ungroup
+      --tmux, --tmux-pane  Show jobs in private tmux windows or panes
+  -q, --quote              Quote command words
+      --plus               More replacements, e.g. {slot-1}, {seq*2}, {seq/3}
+      --dry-run            Print commands without running them
+      --timeout TIME       Seconds, d/h/m/s duration or median percentage
+      --halt WHEN,COND     Example: --halt soon,fail=1
+      --retries N          Max attempts per job (0 unlimited, accepts {1})
+      --fast               Batch shell jobs (tags/TSV use individual jobs)
+      --results PATH       Save outputs (tables also written under --dry-run)
+                           Keep outputs separate from inputs and logs
+      --joblog FILE        Write a GNU-compatible TSV joblog
+      --resume             Skip logged jobs
+      --resume-failed      Skip successful jobs
+      --retry-failed       Replay failed commands from a trusted joblog
+      --plain              Ignore profiles and $PARALLEL
+      --shell-completion S Completions for auto, bash, zsh, powershell or pwsh
+
+Extensions:
+      --exec               Execute argv directly without a shell
+      --shell PATH         Override the command shell
+      --check              Validate options without running jobs or writing files
+      --pool NAME=A,B      Allocate one exclusive value per job via {@NAME}
+      --joblog-jsonl FILE  Write attempt events
+      --joblog-sqlite DB   Persist attempt history
+      --resume-verified    Check structured log against template and arguments
+      --tui, --summary     Live terminal view or final statistics
+      --buffer-limit SIZE  Per-stream spill threshold (default 1 MiB)
+      --memory-limit SIZE  Shared output buffering budget (default 64 MiB)
+
+Examples:
+  rarallel -j4 -k echo {#} {} ::: a b c
+  rarallel --pool gpu=0,1 'CUDA_VISIBLE_DEVICES={@gpu} python train.py {}' ::: 1 2
+  rarallel --pipe --block 1MiB wc -l
+
+Experimental compatibility. SSH and inline Perl are unsupported.

@@ -1,0 +1,25 @@
+name: Build binaries
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  binary:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rarallel-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            target/release/rarallel
+            target/release/rarallel.exe
+            README.md
+            LICENSE
+            man/rarallel.1
+            docs/*.md
+            docs/prompts/*.md

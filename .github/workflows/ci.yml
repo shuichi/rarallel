@@ -1,0 +1,48 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '31 2 * * 0'
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - if: runner.os != 'Windows'
+        run: python3 scripts/smoke.py target/debug/rarallel
+      - if: runner.os != 'Windows'
+        run: python3 scripts/test_terminal.py -v
+      - run: python scripts/portable.py target/debug/rarallel.exe
+        if: runner.os == 'Windows'
+      - run: python3 scripts/portable.py target/debug/rarallel
+        if: runner.os != 'Windows'
+      - if: runner.os == 'Linux'
+        run: python3 scripts/compatibility.py --check
+      - if: runner.os != 'Windows'
+        run: sh scripts/reference.sh
+      - name: Compare against GNU Parallel 20261222
+        if: runner.os == 'Linux'
+        run: |
+          flags=()
+          if [[ "$GITHUB_EVENT_NAME" != schedule && "$GITHUB_EVENT_NAME" != workflow_dispatch && "$GITHUB_REF_TYPE" != tag ]]; then
+            flags+=(--quick)
+          fi
+          python3 scripts/differential.py --bin target/debug/rarallel "${flags[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: gnu-differences
+          path: target/differential.jsonl
+          if-no-files-found: ignore

@@ -1,0 +1,466 @@
+.TH RARALLEL 1 "December 31, 2026" "rarallel" "User Commands"
+.SH NAME
+rarallel \- run commands concurrently on the local computer
+.SH SYNOPSIS
+.B rarallel
+.RI [ options ]
+.RI [ command " [" argument " ...]]"
+.RI [ ::: " value ...]"
+.RI [ :::: " file ...]"
+.br
+.B rarallel \-\-pipe
+.RI [ options ]
+.I command
+.br
+.B rarallel \-\-pipe\-part \-a
+.I file
+.RI [ options ]
+.I command
+.SH DESCRIPTION
+Put all runner options before the command.
+Unambiguous prefixes of GNU long options are accepted from two characters.
+Use full option names in scripts.
+By default, each line of standard input supplies an argument to a job.
+If the command has no replacement strings, rarallel appends
+.BR {} .
+With no command, each input line is a shell command.
+Only use this form with trusted input.
+.PP
+.B :::
+introduces literal values.
+.B ::::
+introduces input files.
+Multiple sources generate all combinations.
+Use
+.B :::+
+or
+.B ::::+
+to pair a source with the preceding one until the shorter source ends.
+.B \-\-link
+cycles shorter sources instead.
+Mixing empty and nonempty sources with this option is an error.
+.SH REPLACEMENTS
+.TP
+.BR {} ", " {.} ", " {/} ", " {//} ", " {/.}
+Input, input without its final extension, basename, parent directory,
+and basename without its final extension.
+.TP
+.BR {1} ", " {2/} ", " {\-1}
+First argument, basename of the second argument, and last argument.
+Use
+.B \-\-header :
+for named fields and
+.B \-\-match
+for regular expression captures such as
+.BR {1.2} .
+.TP
+.BR {#} ", " {%}
+Job sequence and execution slot, both starting at one.
+.TP
+.B \-\-plus
+Enable extra replacements including
+.BR {slot\-1} ", " {seq*2} " and " {seq/3} .
+Each counter accepts one operator (+, \-, *, / or %) and a signed
+integer. A leading zero denotes octal. Division can return fractions.
+Zero divisors and integer overflow are errors. Regex substitutions
+treat replacement text such as $1 literally.
+.SH OPTIONS
+.SS Input and execution
+.TP
+.BI "\-j, \-\-jobs " N
+Limit concurrent jobs.
+The default is one job per available CPU thread.
+Accepts a count, percentage, relative count such as +2 or +25%, or a file
+containing the limit. Zero requests the implementation's maximum concurrency.
+A suffix such as 8auto sets the initial ceiling and adapts to failures.
+For file limits, select adaptive mode at startup with a suffix on the
+filename or its contents. Later edits change the ceiling only.
+An initially empty file means 100%. Empty or invalid updates keep the
+last valid ceiling.
+.TP
+.BI "\-\-load " limit
+On macOS and Linux, defer work based on load. Accepts absolute or relative
+thresholds, percentages and a file that is reread while jobs run.
+.TP
+.BI "\-a, \-\-arg\-file " file
+Read arguments from a file. Use a single dash for standard input.
+.TP
+.BR \-0 ", " \-\-null
+Read NUL\-terminated arguments. Useful with find's \-print0 option.
+.TP
+.BI "\-d, \-\-delimiter " separator
+Set the input delimiter.
+.TP
+.BI "\-n " count
+Group input records into jobs.
+.B \-N
+also repeats the surrounding word for each input.
+.TP
+.BI "\-s, \-\-max\-chars " size
+Limit the estimated expanded command length. On Windows, the estimate
+uses UTF\-16 code units and accounts for the selected launcher.
+.TP
+.BI "\-\-colsep " regex
+Split records into fields using a byte regex. Capturing groups add
+columns, including when selecting a pipe key. Bounded lookaround and
+backreferences are supported in this option and
+.BR \-\-match .
+.TP
+.B \-\-csv
+Read CSV arguments with a single\-byte field separator (default comma).
+Quoted fields may contain line breaks and doubled quotes.
+Invalid or unterminated quotes stop argument input with status 255.
+Blank records keep their sequence number unless
+.B \-r
+is used. Ordinary
+.B \-\-pipe
+mode preserves record bytes without strict quote validation. Blocks
+end at newlines outside quotes, even with
+.B \-N
+or
+.BR \-n .
+Using
+.B \-L
+alone selects physical lines instead. With
+.BR \-\-group\-by ,
+counts refer to groups.
+.TP
+.B \-\-pipe
+Feed blocks of standard input to the commands.
+.B \-\-block
+sets the target block size.
+.B \-\-recstart
+and
+.B \-\-recend
+set record boundaries.
+.B \-\-regexp
+interprets these separators as byte regexes. The search buffer for a
+regex record is limited to 8 MiB.
+If
+.B \-\-remove\-rec\-sep
+leaves a block empty, ordinary pipe mode consumes its job number
+and argument without launching a command. With
+.B \-\-round\-robin
+empty writes are skipped and worker assignments may differ.
+.TP
+.B \-\-pipe\-part
+Read ranges from a seekable file supplied with
+.B \-a
+or
+.BR :::: .
+.TP
+.BR \-\-cat ", " \-\-fifo
+Provide each input block as a temporary file or a Unix named pipe.
+Use
+.B {}
+for its path in the command.
+.TP
+.B \-\-tee
+Send the same input to multiple jobs in pipe mode. Literal argument
+lists, including linked lists and CSV arguments, can stream when all
+readers fit in the available slots. If simultaneous execution cannot
+be assured, a temporary file holds the finite input for replay.
+.TP
+.BR \-\-bin " column, " \-\-shard " column"
+Route records by numeric bin or keep equal keys on the same worker.
+Requires pipe mode and fixed concurrency. Use a positive column number
+or a column name. A name consumes the header without sending it to
+workers. The default separator is a comma. Hash assignments may vary
+between runs.
+.TP
+.BI "\-\-block\-timeout " duration
+Flush complete records on slow input in ordinary pipe mode.
+Accepts seconds or durations such as 1m30s. The minimum is one second.
+Fractional seconds are discarded. Tee, bin, shard and pipe\-part modes
+only validate the value.
+.TP
+.BI "\-\-milestone " marker
+Wait for preceding jobs at each marker in the argument input.
+Shuffling also moves the markers.
+When cycling linked sources, only explicit markers act as barriers.
+.TP
+.BI "\-\-filter " expression
+Select jobs using numeric, string, modulo or regex comparisons.
+Numeric literals accept signs, decimal points and exponents such as
+.BR \-2.5e+3 .
+Quote operands to compare strings with leading zeros. Unquoted
+integers with a leading zero are read as octal.
+All filters must match. Arbitrary Perl is unsupported.
+.TP
+.BI "\-\-workdir " directory
+Expand the path for each selected job and create the directory and
+missing parents before writing templates, even with
+.BR \-\-dry\-run .
+Only the child changes directory. Use
+.B \-\-check
+to validate options without creating directories.
+The literal value
+.B ...
+creates a private directory under
+.B \-\-tmpdir
+and removes its contents and the directory after each attempt.
+This requires
+.B \-\-fg
+for semaphore jobs.
+.TP
+.BI "\-\-template " source=destination
+Expand replacements in the source file and destination name for each job.
+This can overwrite regular files even with
+.BR \-\-dry\-run .
+Use a distinct destination for each concurrent job.
+.TP
+.B \-\-cleanup
+With
+.BR \-\-template ,
+require new destination files and remove them after each attempt.
+Files that a job substitutes at the same paths are left in place.
+Without a template, issue a warning and continue.
+.TP
+.BI "\-\-group\-by " column
+Keep adjacent records with equal column values in the same block.
+Use a positive column number or a header name. With a name,
+.B \-\-pipe
+repeats the header in each block.
+.B \-\-pipe\-part
+includes it only in the first block of each file unless
+.B \-\-header
+explicitly requests repetition.
+The default separator is a tab for plain input and a comma for CSV.
+For large records, CSV
+and regex keys must be identifiable within the first 8 MiB. This
+limit also applies to bin and shard key selection.
+.TP
+.BI "\-\-shell " path
+Select the shell. The default comes from PARALLEL_SHELL, then SHELL,
+then /bin/sh on Unix or cmd.exe on Windows.
+.TP
+.BR \-q ", " \-\-quote
+Quote individual command words for the shell.
+.TP
+.B \-\-exec
+Launch the executable directly with separate arguments.
+Shell operators, variables and pipelines receive no shell interpretation.
+.TP
+.BI "\-\-pool " name=value,value,...
+Assign one value per running job from each pool.
+For example,
+.B \-\-pool gpu=0..3
+provides
+.B {@gpu}
+and the environment variable RARALLEL_POOL_GPU.
+Exclusivity applies within this invocation only.
+.TP
+.BI "\-\-timeout " duration
+Limit each attempt. Use seconds, durations such as 1m30s or 0.02s,
+or a percentage of the estimated median of completed job durations.
+Unit letters are case insensitive. Zero disables the timeout.
+.TP
+.BI "\-\-limit " command
+Check a shell command before starting work. Zero admits a job,
+one defers and two requests termination of the youngest job.
+Builtins include mem, load and io.
+.TP
+.BR \-\-memfree " size, " \-\-memsuspend " size"
+Defer work under memory pressure. The former can kill and retry jobs.
+The latter pauses younger processes on Unix.
+.TP
+.BR \-p ", " \-\-interactive
+Ask for confirmation at the terminal before each job.
+.TP
+.BR \-o ", " \-\-open\-tty ", " \-\-tty
+Read job input from the controlling terminal. The last option also
+defaults to one ungrouped job at a time.
+.TP
+.BR \-\-tmux ", " \-\-tmux\-pane
+Run argument jobs in a dedicated tmux session using windows or panes.
+The session closes when the jobs finish.
+.TP
+.BI "\-\-retries " count
+Set the maximum number of attempts per job. Zero allows unlimited attempts.
+The count may contain replacements. Surrounding ASCII whitespace is
+ignored. Invalid counts are rejected before launching the job.
+.TP
+.BI "\-\-halt " when,condition
+For example,
+.B soon,fail=1
+stops starting jobs after a failure.
+.B now,fail=1
+also stops running jobs.
+.TP
+.B \-\-fast
+Batch short commands in a POSIX shell. Commands can share shell state.
+With tags or a TSV job log, each job uses its own shell to preserve
+individual streams and exit values. Pools and timeouts are incompatible.
+Use
+.B \-\-halt never
+to propagate failures in this mode.
+.TP
+.B \-\-semaphore
+Coordinate local invocations with a named semaphore.
+Use
+.B \-\-id
+to select a name and
+.B \-\-wait
+to wait for a free slot. The default limit is one slot.
+All platforms use per-slot file locks shared by rarallel processes using
+the same cache directory and semaphore name. Windows requires
+.B \-\-fg
+to run a job. Unix defaults to background execution.
+.TP
+.BI "\-\-semaphore\-timeout " duration
+After the specified wait, a positive duration permits an extra slot.
+A negative duration gives up without starting the command.
+Zero waits indefinitely.
+.SS Output and recovery
+.TP
+.BR \-\-color ", " \-\-color\-failed ", " \-\-ctag ", " \-\-ctag\-string
+Color lines, highlight failures or add colored tags.
+ANSI escapes are emitted even on redirected output.
+.TP
+.B \-\-latest\-line
+Display a live line for each job. Redirected output contains final lines.
+.TP
+.B \-\-compress
+Compress buffered output. Specify external programs with
+.B \-\-use\-compress\-program
+and
+.BR \-\-use\-decompress\-program .
+.TP
+.BR \-k ", " \-\-keep\-order
+Print results in input order. The default groups each job's output
+and prints completed jobs as they finish.
+.TP
+.BR \-u ", " \-\-ungroup ", " \-\-line\-buffer
+Stream output immediately or by complete lines, respectively.
+.TP
+.B \-\-tag
+Prefix output lines with the input.
+.TP
+.BI "\-\-tagstring " pattern
+Set a custom prefix. An empty argument or literal 0 disables the
+custom prefix, leaving other requested tags in effect. A pattern
+that expands to 0 still prints the tag.
+Escapes include \en, \er, \et, one or two hex digits after \ex,
+and one or three octal digits after a backslash.
+.TP
+.BI "\-\-buffer\-limit " size
+Spill larger grouped streams to disk. The default is 1 MiB per stream.
+.B \-\-memory\-limit
+sets the shared output buffer budget, initially 64 MiB.
+.B \-\-tmpdir
+selects the temporary directory.
+.TP
+.BI "\-\-results " path
+Save output under an input\-specific directory or an expanded filename.
+A suffix of .csv, .tsv or .json selects tabular or line\-delimited JSON
+output. Use \-.json, \-.csv or \-.tsv to send it to standard output.
+Table files are created or truncated even with no jobs or with
+.BR \-\-dry\-run .
+Use
+.B \-\-check
+for a syntax check without writing output files.
+.PP
+Keep result files, logs and template destinations separate from each
+other and from argument files, template sources and limit files.
+Literal output paths are checked before opening logs. Expanded paths
+are checked for each job, so an error can occur after earlier jobs run.
+.TP
+.BI "\-\-joblog " file
+Write a GNU Parallel format TSV log.
+.B \-\-joblog\-jsonl
+and
+.B \-\-joblog\-sqlite
+save structured attempt history separately.
+.TP
+.BR \-\-resume ", " \-\-resume\-failed
+Skip previously recorded jobs or only successful jobs, respectively.
+Sequence numbers identify jobs. Keep the input and its order unchanged.
+.TP
+.B \-\-resume\-verified
+Check the original arguments and command configuration against a structured
+log before skipping successful jobs. Requires argument input.
+.TP
+.B \-\-retry\-failed
+Replay failed shell commands from a trusted job log. Incompatible with
+.B \-\-exec
+and resource pools.
+.TP
+.B \-\-tui
+Display live job status on standard error with grouped output when both
+output streams are terminals.
+.B \-\-summary
+prints a final report.
+.SS Configuration and inspection
+.TP
+.B \-\-record\-env
+Write names of environment variables to ignored_vars.
+.TP
+.BR \-\-show\-limits ", " \-\-max\-line\-length\-allowed
+Display the command size limits, or print just the maximum and exit.
+.TP
+.BI "\-\-min\-version " date
+Print the reference GNU release date and return 255 for a newer request.
+.TP
+.B \-\-shebang
+Read the script as an argument file, skipping the first line.
+.TP
+.BR \-\-embed ", " \-\-combineexec " file"
+Emit a POSIX shell function or create a combined executable.
+The included binary requires the original platform and a base64 decoder.
+.TP
+.B \-\-plain
+Ignore configuration profiles and the PARALLEL environment variable.
+.TP
+.B \-\-check
+Validate options without running the workload.
+.TP
+.B \-\-dry\-run
+Print expanded commands without executing them.
+.TP
+.BI "\-\-shell\-completion " shell
+Print a completion script for bash, zsh, powershell or pwsh.
+Load it in the matching shell. Initialize zsh completion first with compinit.
+PowerShell uses a native argument completer for rarallel and rarallel.exe.
+Use
+.B auto
+to infer the format from the name of the shell selected by
+.B \-\-shell
+or its defaults. An unsupported name such as sh or cmd.exe returns 255.
+.TP
+.BR \-\-help ", " \-\-version
+Display usage or version information.
+.SH EXAMPLES
+Run four jobs at a time and preserve input order.
+.PP
+.nf
+rarallel \-j4 \-k echo '{#}' '{}' ::: one two three
+.fi
+.PP
+Pass filenames directly to an executable.
+.PP
+.nf
+find . \-type f \-print0 | rarallel \-0 \-\-exec wc \-c
+.fi
+.PP
+Retry failed and unfinished work using the same input order.
+.PP
+.nf
+rarallel \-\-joblog jobs.tsv ./process ::: a b c
+rarallel \-\-resume\-failed \-\-joblog jobs.tsv ./process ::: a b c
+.fi
+.SH EXIT STATUS
+Normally zero means success, 1 through 100 count failed jobs,
+101 means more than 100 failures, and 255 indicates a runner error.
+An explicit halt condition can change this status.
+.SH LIMITATIONS
+Local GNU Parallel compatibility is experimental.
+Remote execution and inline Perl expressions are unsupported.
+Regular expressions use Rust regex syntax with a bounded fallback for
+some advanced field matches.
+Shell quoting, paths and process control depend on the platform.
+Check an existing script with
+.B \-\-check
+before replacing its runner.
+.SH SEE ALSO
+.BR parallel (1),
+.BR xargs (1)
