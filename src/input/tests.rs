@@ -227,6 +227,11 @@ fn csv_buffer_boundaries_do_not_turn_embedded_blank_lines_into_records() {
     let input = InputOptions {
         sources: vec![source(&["", &quoted, "", "last,row"])],
         csv: true,
+        // Decode the entire field without passing 32 KiB to the OS command line.
+        sizing_template: Some(Box::new(crate::model::TemplateOptions {
+            command: vec!["echo".into(), "{#}".into()],
+            ..Default::default()
+        })),
         ..Default::default()
     };
     let rows = lines(input);

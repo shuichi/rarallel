@@ -74,14 +74,14 @@ async fn open_spill(dir: &Path) -> Result<tokio::fs::File> {
     Ok(tokio::fs::File::from_std(f))
 }
 
-fn write_chunk(err: bool, data: &[u8], style: Style<'_>, start: &mut bool) -> io::Result<()> {
+fn write_chunk(err: bool, data: &[u8], style: Style<'_>, last: &mut Option<u8>) -> io::Result<()> {
     let mut write_to = |w: &mut dyn Write| {
         if style.tag.is_none() && style.color.is_empty() {
-            style.write(&mut *w, data, start)?;
+            style.write(&mut *w, data, last)?;
             return w.flush();
         }
         let mut w = io::BufWriter::new(w);
-        style.write(&mut w, data, start)?;
+        style.write(&mut w, data, last)?;
         w.flush()
     };
     if err {
@@ -98,7 +98,7 @@ struct Lines<'a> {
     style: Style<'a>,
     pending: Vec<u8>,
     limit: usize,
-    start: bool,
+    last: Option<u8>,
 }
 
 impl<'a> Lines<'a> {
@@ -108,7 +108,7 @@ impl<'a> Lines<'a> {
             style,
             pending: Vec::new(),
             limit,
-            start: true,
+            last: None,
         }
     }
 
@@ -117,13 +117,13 @@ impl<'a> Lines<'a> {
             self.err,
             data,
             Style::new(0, self.style.tag, false, false),
-            &mut self.start,
+            &mut self.last,
         )
     }
 
     fn push(&mut self, mut data: &[u8]) -> io::Result<()> {
         // An oversized record was already started without ANSI attributes.
-        if !self.start {
+        if !matches!(self.last, None | Some(b'\n' | b'\r')) {
             let end = memchr::memchr2(b'\n', b'\r', data).map_or(data.len(), |n| n + 1);
             self.plain(&data[..end])?;
             data = &data[end..];
@@ -137,10 +137,7 @@ impl<'a> Lines<'a> {
                 self.pending.extend_from_slice(complete);
                 self.pending.as_slice()
             };
-            write_chunk(self.err, lines, self.style, &mut self.start)?;
-            if !self.style.color.is_empty() && complete.ends_with(b"\r") {
-                write_chunk(self.err, b"\n", self.style, &mut self.start)?;
-            }
+            write_chunk(self.err, lines, self.style, &mut self.last)?;
             self.pending.clear();
             data = rest;
         }
@@ -155,6 +152,9 @@ impl<'a> Lines<'a> {
         if !self.pending.is_empty() {
             let rest = std::mem::take(&mut self.pending);
             self.plain(&rest)?;
+        } else if !self.style.color.is_empty() && self.last == Some(b'\r') {
+            // Only at EOF do we know that this CR has no following LF.
+            write_chunk(self.err, b"\n", self.style, &mut self.last)?;
         }
         Ok(())
     }
@@ -254,7 +254,7 @@ async fn collect(
             continue;
         }
         if mode == Mode::Ungroup {
-            tokio::task::block_in_place(|| write_chunk(err, piece, Style::default(), &mut true))?;
+            tokio::task::block_in_place(|| write_chunk(err, piece, Style::default(), &mut None))?;
             continue;
         }
         if mode == Mode::Lines && order.is_none() {
@@ -288,7 +288,7 @@ async fn collect(
             spill.as_mut().unwrap().write_all(piece).await?;
         }
     }
-    if !lines.pending.is_empty() {
+    if mode == Mode::Lines && order.is_none() {
         tokio::task::block_in_place(|| lines.finish())?;
     }
     let reader: Box<dyn Read + Send> = if let Some(encoder) = compressed {
@@ -321,7 +321,6 @@ async fn collect(
 
 fn emit(mut src: impl Read, err: bool, style: Style<'_>, o: &Options) -> io::Result<()> {
     let mut buf = [0; 65536];
-    let mut start = true;
     let mut last = None;
     let mut replay =
         (o.mode == Mode::Lines && !o.logs.dry_run).then(|| Lines::new(err, style, o.buffer_limit));
@@ -333,14 +332,13 @@ fn emit(mut src: impl Read, err: bool, style: Style<'_>, o: &Options) -> io::Res
         if let Some(lines) = &mut replay {
             lines.push(&buf[..n])?;
         } else {
-            last = Some(buf[n - 1]);
-            write_chunk(err, &buf[..n], style, &mut start)?;
+            write_chunk(err, &buf[..n], style, &mut last)?;
         }
     }
     if let Some(mut lines) = replay {
         lines.finish()?;
     } else if (o.color || o.color_failed) && last.is_some_and(|byte| byte != b'\n') {
-        write_chunk(err, b"\n", style, &mut start)?;
+        write_chunk(err, b"\n", style, &mut last)?;
     }
     Ok(())
 }

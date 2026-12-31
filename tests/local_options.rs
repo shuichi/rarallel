@@ -17,6 +17,8 @@ fn cmd(dir: &Path) -> Command {
         .stdin(Stdio::null());
     #[cfg(unix)]
     c.env("PARALLEL_SHELL", "/bin/sh");
+    #[cfg(windows)]
+    c.env("PARALLEL_SHELL", "cmd.exe");
     c
 }
 fn run(dir: &Path, args: &[&str], code: i32) -> Output {
