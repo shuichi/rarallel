@@ -248,14 +248,18 @@ and regex keys must be identifiable within the first 8 MiB. This
 limit also applies to bin and shard key selection.
 .TP
 .BI "\-\-shell " path
-Select the shell. The default comes from PARALLEL_SHELL, then SHELL,
-then /bin/sh on Unix or cmd.exe on Windows.
+Select the job shell, overriding PARALLEL_SHELL.
+On Unix the remaining defaults are SHELL, then /bin/sh.
+Windows ignores SHELL and defaults to pwsh.exe.
+Only pwsh or pwsh.exe, optionally with a path, is accepted on Windows.
+Other job shell selections on Windows return exit status 255.
 .TP
 .BR \-q ", " \-\-quote
 Quote individual command words for the shell.
 .TP
 .B \-\-exec
 Launch the executable directly with separate arguments.
+Direct execution on Windows does not require pwsh.
 Shell operators, variables and pipelines receive no shell interpretation.
 Context replacement repeats the entire argument, preserving spaces and tabs.
 .TP
@@ -308,12 +312,14 @@ stops starting jobs after a failure.
 also stops running jobs.
 .TP
 .B \-\-fast
-Batch short commands in a POSIX shell. Commands can share shell state.
+Batch short commands in pwsh on all platforms.
+Unix also supports sh, bash, zsh, dash and ksh.
+Commands in a batch may share shell state.
 With interactive confirmation, tags or a TSV job log, each job uses
-its own shell. Pools and timeouts are incompatible.
+its own shell. Direct execution, pools and timeouts are incompatible.
 Use
 .B \-\-halt never
-to propagate failures in this mode.
+to return the failure count, capped at 101.
 .TP
 .B \-\-semaphore
 Coordinate local invocations with a named semaphore.
@@ -361,6 +367,10 @@ Compress buffered output. Specify external programs with
 .B \-\-use\-compress\-program
 and
 .BR \-\-use\-decompress\-program .
+Custom commands run in /bin/sh on Unix and pwsh.exe from PATH on Windows.
+This applies even with
+.B \-\-exec
+or a custom job shell.
 .TP
 .BR \-k ", " \-\-keep\-order
 Print results in input order. The default groups each job's output
@@ -474,14 +484,15 @@ Validate options without running the workload.
 Print expanded commands without executing them.
 .TP
 .BI "\-\-shell\-completion " shell
-Print a completion script for bash, zsh, powershell or pwsh.
+Print a completion script for bash, zsh or pwsh.
+For completion generation, powershell is an alias for pwsh.
 Load it in the matching shell. Initialize zsh completion first with compinit.
 PowerShell uses a native argument completer for rarallel and rarallel.exe.
 Use
 .B auto
 to infer the format from the name of the shell selected by
 .B \-\-shell
-or its defaults. An unsupported name such as sh or cmd.exe returns 255.
+or its defaults. An unsupported name such as sh returns 255.
 .TP
 .BR \-\-help ", " \-\-version
 Display usage or version information.

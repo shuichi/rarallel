@@ -76,9 +76,7 @@ impl Task {
     fn command(&self, o: &Options) -> Result<Command> {
         let a = &self.attempt;
         let mut cmd = if crate::fast::batched(o) {
-            let mut c = Command::new(&o.template.shell);
-            c.arg("-s");
-            c
+            crate::fast::command(&o.template.shell)
         } else if o.template.exec {
             let mut c = Command::new(&self.argv[0]);
             c.args(&self.argv[1..]);

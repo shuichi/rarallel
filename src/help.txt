@@ -62,7 +62,9 @@ each input line is a shell command.
       --timeout TIME       Seconds, d/h/m/s duration or median percentage
       --halt WHEN,COND     Example: --halt soon,fail=1
       --retries N          Max attempts per job (0 unlimited, accepts {1})
-      --fast               Batch shell jobs (individual jobs with -p, tags or TSV)
+      --fast               Batch short jobs in pwsh (also POSIX shells on Unix)
+                           Run separately with -p, tags or a TSV job log
+                           Use --halt never to count failures
       --results PATH       Save outputs (tables also written under --dry-run)
                            Pipe blocks without arguments use PATH/SEQ/
                            Keep outputs separate from inputs and logs
@@ -72,11 +74,13 @@ each input line is a shell command.
                            Sequence-based resume cannot use --shuf or --shard
       --retry-failed       Replay failed commands from a trusted joblog
       --plain              Ignore profiles and $PARALLEL
-      --shell-completion S Completions for auto, bash, zsh, powershell or pwsh
+      --shell-completion S Choose auto, bash, zsh or pwsh (alias powershell)
 
 Extensions:
       --exec               Execute argv directly without a shell
-      --shell PATH         Override the command shell
+      --shell PATH         Override PARALLEL_SHELL for shell jobs
+                           Windows accepts only pwsh (default pwsh.exe)
+                           Unix falls back to SHELL, then /bin/sh
       --check              Validate options without running jobs or writing files
       --pool NAME=A,B      Allocate one exclusive value per job via {@NAME}
       --joblog-jsonl FILE  Write attempt events

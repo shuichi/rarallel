@@ -847,7 +847,7 @@ delta</pre>
         </div>
       </div>
       <p class="section-text">GNU Parallel と rarallel では、コマンドのひな形を一度書き、入力を差し替えながら実行します。<a href="#syntax-placeholders">置換記号の一覧</a>を含むこのセクションの実行例は、POSIX シェルと PowerShell 7 以降で切り替えられます。</p>
-      <p class="section-text" id="pwsh-tip" hidden>PowerShell から起動しても、子ジョブが使うシェルは別に選ばれます。例では <a href="#opt-shell"><code>--shell pwsh</code></a> で明示し、<a href="#opt-quote"><code>-q</code></a> で展開後の各引数を引用します。置換記号は呼び出し側で解釈されないように単一引用符で囲みます。</p>
+      <p class="section-text" id="pwsh-tip" hidden>Windows のジョブ用シェルは <code>pwsh.exe</code> のみです。例では <a href="#opt-shell"><code>--shell pwsh</code></a> で明示し、<a href="#opt-quote"><code>-q</code></a> で展開後の各引数を引用します。置換記号は呼び出し側で解釈されないように単一引用符で囲みます。</p>
       <div class="sample anatomy">
         <code id="basic-syntax"><span data-part="実行ツール">rarallel</span> <span data-part="オプション" data-pwsh="-j2 -k --shell pwsh -q">-j2 -k</span> <span data-part="コマンドのひな形" data-pwsh="Write-Output '{}'">echo '{}'</span> <span data-part="区切り">:::</span> <span data-part="入力値">A B C</span></code>
         <button class="copy" data-copy="basic-syntax" aria-label="基本のコマンドをコピー"><svg class="i" aria-hidden="true"><use href="#copy"/></svg><span>コピー</span></button>
@@ -1108,7 +1108,7 @@ delta</pre>
           <span class="format">.zip</span><svg class="i" aria-hidden="true"><use href="#download-icon"/></svg>
         </a></li>
       </ul>
-      <p id="download-help" hidden>展開したフォルダで <code>./rarallel --version</code> を実行してください。PowerShell では <code>.\rarallel.exe --version</code> を使います。</p>
+      <p id="download-help" hidden>展開したフォルダで <code>./rarallel --version</code> を実行してください。PowerShell では <code>.\rarallel.exe --version</code> を使います。Windows のシェル実行には PowerShell 7（<code>pwsh.exe</code>）が必要です。</p>
       <div class="download-links">
         <a class="text-link" id="checksums" hidden>SHA256SUMS<svg class="i" aria-hidden="true"><use href="#download-icon"/></svg></a>
         <a class="text-link" href="https://github.com/shuichi/rarallel/releases">GitHub Releases<svg class="i" aria-hidden="true"><use href="#ext"/></svg></a>
@@ -1125,7 +1125,7 @@ delta</pre>
       <p>Git、Rust 1.101.0、SQLite のビルド用 C コンパイラを用意してください。GNU Parallel と Perl は実行時に不要です。</p>
       <div class="switch" role="group" aria-label="実行環境">
         <button data-env="posix" aria-pressed="true">macOS / Linux</button>
-        <button data-env="windows" aria-pressed="false">Windows (PowerShell)</button>
+        <button data-env="windows" aria-pressed="false">Windows (pwsh)</button>
       </div>
       <h3>1. ソースからビルド</h3>
       <div class="example">
@@ -1151,7 +1151,7 @@ cargo build --locked --release</pre>
   <script type="application/json" id="option-data">
   [
     ["--jobs --max-procs --maxprocs -P -j", "run", "N|PERCENT|FILE", "同時実行するジョブの上限を設定する", "通常の既定値は利用可能な CPU スレッド数で、`-j4`、`-j50%`、`-j+1` のように指定できます。上限ファイルは実行中も読み直し、`4auto` は成否に応じて 4 件まで並列数を調整します。`-j0` は Unix でファイル記述子数に応じて最大 4096、Windows では最大 512 です。", "rarallel -j4 echo '{}' ::: a b c d e", "制限付き対応"],
-    ["--exec", "run", "", "シェルを介さずにプログラムを起動", "展開後の先頭の語を実行ファイルに、残りを個々の引数にします。`-N`、`-X`、`-L` で `prefix {} suffix` を一つの引数に指定すると、空白も含めて引数全体を入力ごとに繰り返します。`$`、`|`、`>` は文字として渡します。`--tui` では実行ファイルと引数を別の列に表示します。", "rarallel --exec printf '%s\\n' '{}' ::: 'a b' '$HOME'", "独自"],
+    ["--exec", "run", "", "シェルを介さずにプログラムを起動", "展開後の先頭の語を実行ファイルに、残りを個々の引数にします。Windows での直接起動にも `pwsh` は不要です。`-N`、`-X`、`-L` で `prefix {} suffix` を一つの引数に指定すると、空白も含めて引数全体を入力ごとに繰り返します。`$`、`|`、`>` は文字として渡します。`--tui` では実行ファイルと引数を別の列に表示します。", "rarallel --exec printf '%s\\n' '{}' ::: 'a b' '$HOME'", "独自"],
     ["--keep-order --keeporder -k", "output", "", "並列で実行しながら入力順に出力する", "既定のグループ出力は完了順です。`-k` を付けると先行ジョブの出力を待つため、処理の遅いジョブが先頭にあると後続の結果が見えるまで時間がかかります。", "rarallel -j2 -k 'sleep {}; echo {}' ::: 1 0", "対応"],
     ["--csv", "input", "", "引用符や改行を含む CSV を列として読み取る", "既定の区切りはカンマで、引用内の改行や二重の引用符を処理します。空行も 1 件として数え、`-r` で除外できます。引数入力では不正な引用を検出すると終了値 255 で停止し、それまでに実行した処理は残ります。", "printf 'id,name\\n1,\"Sato, Taro\"\\n' | rarallel --csv --header : echo '{name}'", "意図的差異"],
     ["--header", "input", "SPEC", "先頭行の列名を使って各列の値を参照", "`--header :` は先頭行を見出しとして読み、`{name}` などで列を指定できます。区切りは通常タブ、`--csv` ではカンマです。パイプ入力では `:` で先頭 1 行、整数で指定行数のヘッダーを各ブロックに付けます。", "printf 'name\\tscore\\nAki\\t90\\n' | rarallel --header : echo '{name} {score}'", "対応"],
@@ -1192,7 +1192,7 @@ cargo build --locked --release</pre>
     ["--eof -e", "input", "[STRING]", "特定のレコードを引数入力の終端とする", "指定値に一致するレコードに達すると、そのレコードを含めずに読み込みを終えます。値を省略するか、空文字または `0` を指定すると判定を無効にします。次の語が値として解釈されるのを防ぐには `--eof=` と書けます。", "printf 'item\\nEND\\nignored\\n' | rarallel --eof END echo", "対応"],
     ["--eta", "output", "", "実行中の進捗と予想残り時間を表示", "標準エラーに残り件数と完了実績に基づく平均時間、完了までの推定秒数を表示します。総数が不明な場合は入力を先に集計するため、有限の入力で使います。通常の `--pipe` とは併用できません。", "rarallel -j2 --eta sleep ::: 1 2 1 2", "意図的差異"],
     ["--extensionreplace --er", "replace", "STRING", "拡張子を除いたパスの置換記号を変更", "`{.}` の代わりに使う文字列を指定します。親ディレクトリは残し、最後の拡張子だけを外すため、出力パスの拡張子を付け替える際に使えます。", "rarallel --er STEM echo 'STEM.png' ::: images/a.jpg", "対応"],
-    ["--fast", "run", "", "短いコマンドをまとめてシェルの起動回数を削減", "POSIX 系シェルで同じバッチのコマンドがシェルの状態を共有します。タグ、TSV ログ、対話確認（`-p`）のいずれかを使うと、ジョブごとにシェルを起動します。`--exec`、`--timeout`、`--pool`、`--results` などとは併用できません。失敗数を終了値に反映するには `--halt never` を使います。", "rarallel --fast --halt never echo ::: one two three", "制限付き対応"],
+    ["--fast", "run", "", "短いコマンドをまとめてシェルの起動回数を削減", "全 OS で `pwsh` に対応します。Unix では POSIX 系シェルでも使えます。同じバッチ内ではシェルの状態を共有することがあります。タグ、TSV ログ、対話確認（`-p`）の併用時は個別に実行します。失敗数を終了値に反映するには `--halt never` を使います。`--exec`、`--timeout`、`--pool`、`--results` などとは併用できません。", "rarallel --fast --halt never echo ::: one two three", "制限付き対応"],
     ["--fg", "terminal", "", "セマフォのジョブを前景で実行して終了を待つ", "セマフォの空き枠を確保してコマンドを実行し、終了値を呼び出し側へ返します。Windows と対話確認付きのセマフォでは必須です。`--tmux` と併用すると専用セッションに接続します。", "rarallel --semaphore --id report --fg echo ready", "対応"],
     ["--fifo", "pipe", "", "名前付きパイプを通してブロックを渡す", "Unix で入力をブロックに分け、ジョブごとに名前付きパイプを作ってパスを `{}` に渡します。コマンド側でそのパスを開いて順に読み取ります。`--cat`、`--round-robin` とは併用できません。", "printf 'a\\nb\\nc\\n' | rarallel --fifo --block 4 'wc -l \u003c {}'", "対応"],
     ["--filter", "input", "EXPR", "条件式に合うジョブだけを選んで実行", "数値の大小、文字列の比較、剰余や正規表現の照合を使えます。複数指定するとすべての条件を満たすジョブを選びます。`001` など先頭のゼロを保つ文字列比較では式内の値を引用します。", "rarallel --filter '{} % 2 == 0' echo ::: 1 2 3 4", "制限付き対応"],
@@ -1215,7 +1215,7 @@ cargo build --locked --release</pre>
     ["--match", "replace", "REGEX", "正規表現の捕捉部分をコマンドで参照する", "入力引数に正規表現を適用し、`{1.2}` で第 1 引数の第 2 捕捉を参照できます。複数の引数に適用する場合は順に指定し、`+1` などで先のパターンを再利用できます。不一致は警告と空の捕捉値になり、後戻りを使う式には 100 万回の上限があります。", "rarallel --match '^([^-]+)-([0-9]+)$' echo '{1.2}:{1.1}' ::: cat-7 dog-3", "制限付き対応"],
     ["--max-args --maxargs -n", "input", "N", "1 ジョブにまとめる入力レコード数を制限する", "通常の引数入力では既定の 1 件から最大 N 件に変更し、端数も実行します。`-n2` で `item-{}` に a と b を渡すと `item-a b` になります。各値に接頭辞を繰り返す場合は `-N2` を使います。", "rarallel -k -n2 echo 'item-{}' ::: a b c", "対応"],
     ["--max-chars --maxchars -s", "input", "SIZE", "展開後のコマンド長に上限を設ける", "引数をまとめるときに上限に達する前に分割し、単独でも収まらない入力はエラーにします。Unix ではバイト、Windows では起動方法を考慮した UTF-16 単位で見積もります。`0` で自動設定に戻り、OS 側の上限を超える指定は切り詰められます。", "rarallel -m -s 32K wc -l ::: *.txt", "制限付き対応"],
-    ["--max-line-length-allowed --maxlinelengthallowed", "config", "", "OS が許容するコマンド長の目安を表示する", "Unix では外部の echo を使って単一引数の長さを実測し、数値を出力して終了します。Windows は cmd.exe で 8191、それ以外で 32767 UTF-16 単位が目安です。実際に引数へ割り当てられる長さは `--show-limits` で確認できます。", "rarallel --max-line-length-allowed", "OS 制約"],
+    ["--max-line-length-allowed --maxlinelengthallowed", "config", "", "OS が許容するコマンド長の目安を表示する", "Unix では外部の echo を使って単一引数の長さを実測し、数値を出力して終了します。Windows は 32767 UTF-16 単位が目安です。実際に引数へ割り当てられる長さは `--show-limits` で確認できます。", "rarallel --max-line-length-allowed", "OS 制約"],
     ["--max-lines --maxlines -l", "input", "[N]", "複数の入力行をまとめてジョブに渡す", "省略時の N は 1 です。通常の引数入力では末尾に空白のある行を次の行につなぎ、`item-{}` のような語を各入力に対して展開します。`--pipe --csv` で `-n` や `-N` を使わない場合は引用内の改行も物理行に数えます。", "printf 'a\\nb\\nc\\n' | rarallel -k --max-lines 2 echo 'item-{}'", "対応"],
     ["--max-replace-args --maxreplaceargs -N", "input", "N", "入力をまとめて置換を含む語を各入力に展開する", "1 ジョブに最大 N 件の入力をまとめ、`{}` の前後の文字列も入力ごとに繰り返します。例では `item-a item-b` と `item-c` の 2 ジョブになります。`{1}` や `{2}` で位置を指定することもできます。", "rarallel -k -N2 echo 'item-{}' ::: a b c", "対応"],
     ["--memfree", "resources", "SIZE", "空きメモリが足りない間は起動を保留する", "macOS・Linux で利用可能なメモリが指定量を下回ると、新規の起動を待機させます。指定量の半分を下回ると新しいジョブの停止を要求し、入力を再送できる場合は再投入します。同じ処理が再実行されても問題のないジョブに使ってください。", "rarallel --memfree 1GiB -j4 wc -l ::: *.txt", "OS 制約"],
@@ -1260,8 +1260,8 @@ cargo build --locked --release</pre>
     ["--seqreplace", "replace", "TOKEN", "ジョブ連番を表す置換記号を変更", "`{#}` の代わりに指定した文字列を 1 始まりのジョブ連番に置き換えます。文字列は単語の一部にも一致するので、通常の引数に現れない記号を選んでください。", "rarallel --seqreplace '@N@' echo 'job-@N@' '{}' ::: red blue", "対応"],
     ["--shard", "pipe", "COLUMN", "同じキーのレコードを同一ワーカーに集約", "`--pipe` で 1 始まりの列番号または列名を指定します。既定の区切りはカンマで、列名を使うと先頭のヘッダーはワーカーに送りません。並列数は固定です。実行ごとに割り当て先が変わり得るため、`--resume`、`--resume-failed`、`--resume-verified` との併用は終了値 255 で拒否します。", "printf 'key,n\\nred,1\\nblue,2\\nred,3\\n' | rarallel --pipe --shard key -j2 --tagstring '{%}' cat", "制限付き対応"],
     ["--shebang --hashbang", "config", "", "スクリプト自身を引数ファイルとして読み込む", "先頭オプションとして指定し、最後の引数にあるスクリプトの 1 行目を飛ばして残りを入力にします。OS がまとめて渡したオプションは引用を考慮して分割し、環境変数やコマンド置換を再展開しません。例では `tasks.txt` の 2 行目以降を順番に表示します。", "rarallel --shebang -k echo '{}' tasks.txt", "意図的差異"],
-    ["--shell", "run", "PATH", "コマンドを解釈するシェルを指定", "指定を省くと `PARALLEL_SHELL`、`SHELL` の順に探し、最後に Unix では `/bin/sh`、Windows では `cmd.exe` を使います。シェルの引用規則に合わせてください。`--exec` で直接起動する場合はシェルを使いません。", "rarallel --shell /bin/sh 'echo {} | wc -c' ::: cat dog", "独自"],
-    ["--shell-completion --shellcompletion", "config", "SHELL", "利用するシェル向けの補完スクリプトを出力", "`bash`、`zsh`、`powershell`、`pwsh` から選んで標準出力に生成し、対応するシェルで読み込みます。`auto` は選択したシェル名で判定し、未対応なら終了コード 255 を返します。Zsh では先に `compinit` を実行してください。", "rarallel --shell-completion zsh", "対応"],
+    ["--shell", "run", "PATH", "コマンドを解釈するシェルを指定", "省略時は `PARALLEL_SHELL` を参照します。Unix では続いて `SHELL`、`/bin/sh` の順に選びます。Windows は `pwsh` の名前かパスだけを受け付け、既定は `pwsh.exe` です。`SHELL` は参照しません。`--exec` で直接起動する場合はシェルを使いません。", "rarallel --shell /bin/sh 'echo {} | wc -c' ::: cat dog", "独自"],
+    ["--shell-completion --shellcompletion", "config", "SHELL", "利用するシェル向けの補完スクリプトを出力", "`bash`、`zsh`、`pwsh` から選んで標準出力に生成し、対応するシェルで読み込みます。補完では `powershell` は `pwsh` の別名です。`auto` は選択したシェル名で判定し、未対応なら終了コード 255 を返します。Zsh では先に `compinit` を実行してください。", "rarallel --shell-completion zsh", "対応"],
     ["--shell-quote --shellquote --shell_quote", "output", "", "展開したコマンド全体をシェル向けに引用して表示", "ジョブを実行せず、選択したシェルに 1 引数として渡せる形で各コマンドを入力順に出力します。指定を重ねるとその回数だけ引用します。`--dry-run` を併用すると追加の引用は行いません。", "rarallel --shell-quote echo '{}' ::: 'a b' 'c d'", "対応"],
     ["--show-limits --showlimits", "config", "", "コマンド長の最大値と利用可能な長さを確認", "OS や環境から求めた上限と、`--max-chars` も考慮した実用上の上限を標準出力に表示した後、通常の処理を続けます。最大値だけを表示して終了するには `--max-line-length-allowed` を使います。", "rarallel --show-limits echo '{}' ::: sample", "OS 制約"],
     ["--shuf", "input", "", "引数レコードを無作為に並べ替えて実行", "入力をすべて読み込み、レコードを並べ替えてから `-n` などでジョブにまとめます。`--milestone` の目印も移動します。通常の `--pipe` とは併用できません。連番と入力の対応が変わるため、`--resume`、`--resume-failed`、`--resume-verified` との併用は終了値 255 で拒否します。", "rarallel --shuf -k echo '{}' ::: A B C D", "対応"],
@@ -1285,10 +1285,10 @@ cargo build --locked --release</pre>
     ["--tty", "terminal", "", "ジョブの標準入力を制御端末に接続", "既定を 1 並列かつ非グループ出力に変更し、端末で対話できるようにします。必要なら `-j` や `--group` を明示できます。引数は `:::` やファイルで渡し、端末入力と分けてください。", "rarallel --tty 'read name && echo {} \"$name\"' ::: Hello", "OS 制約"],
     ["--ungroup -u", "output", "", "ジョブの出力を完了前から逐次表示", "読み取ったデータをジョブごとにまとめずに出力するため、複数ジョブの文字が行の途中で混ざる場合があります。行単位で表示したい場合は `--line-buffer` を代わりに指定してください。", "rarallel -u 'echo start-{}; sleep 1; echo end-{}' ::: a b", "対応"],
     ["--unsafe", "config", "", "環境変数のパスに含まれる文字種の警告を抑制", "`TMPDIR`、`PARALLEL_HOME`、`PWD` などに通常と異なる文字が含まれる場合の警告を省きます。変数の値の変更や、入力・出力ファイルの衝突検査の解除は行いません。", "rarallel --unsafe echo '{}' ::: local", "意図的差異"],
-    ["--use-compress-program --compress-program --usecompressprogram --compressprogram", "output", "COMMAND", "出力バッファを圧縮する外部コマンドを指定", "指定すると圧縮が有効になり、システムのシェルでコマンドを実行します。展開には既定で同じコマンドに `-dc` を付けるため、異なる方法が必要なら `--use-decompress-program` を併用します。圧縮の失敗はジョブの失敗になります。", "rarallel --use-compress-program gzip cat '{}' ::: README.md SPEC.md", "意図的差異"],
+    ["--use-compress-program --compress-program --usecompressprogram --compressprogram", "output", "COMMAND", "出力バッファを圧縮する外部コマンドを指定", "指定すると圧縮が有効になり、Unix では `/bin/sh`、Windows では `PATH` 上の `pwsh.exe` でコマンドを実行します。展開には既定で同じコマンドに `-dc` を付けるため、異なる方法が必要なら `--use-decompress-program` を併用します。圧縮の失敗はジョブの失敗になります。", "rarallel --use-compress-program gzip cat '{}' ::: README.md SPEC.md", "意図的差異"],
     ["--use-cores-instead-of-threads --usecoresinsteadofthreads", "resources", "", "物理コア数を並列数の計算基準に使用", "macOS と Linux で、OS から取得したコア数を既定の並列数や `-j` の割合指定の基準にします。コア数の確認には `--number-of-cores` を使います。", "rarallel --use-cores-instead-of-threads -j50% echo '{}' ::: a b c", "対応"],
     ["--use-cpus-instead-of-cores --usecpusinsteadofcores", "resources", "", "CPU 数の指定をコア数と同じ基準で扱う", "macOS と Linux では `--number-of-cpus` と `--number-of-cores` が同じ値を返すため、`--use-cores-instead-of-threads` と同じ基準で既定の並列数と割合を計算します。ソケット数を使うには `--use-sockets-instead-of-threads` を指定します。", "rarallel --use-cpus-instead-of-cores -j100% echo '{}' ::: a b c", "対応"],
-    ["--use-decompress-program --decompress-program --usedecompressprogram --decompressprogram", "output", "COMMAND", "圧縮した出力を展開する外部コマンドを指定", "`--compress` または `--use-compress-program` で圧縮を有効にし、その形式を読み取れるコマンドを指定します。展開コマンドはシステムのシェルで実行され、展開に失敗するとジョブも失敗します。", "rarallel --use-compress-program gzip --use-decompress-program 'gzip -dc' cat '{}' ::: README.md", "意図的差異"],
+    ["--use-decompress-program --decompress-program --usedecompressprogram --decompressprogram", "output", "COMMAND", "圧縮した出力を展開する外部コマンドを指定", "`--compress` または `--use-compress-program` で圧縮を有効にし、その形式を読み取れるコマンドを指定します。展開コマンドは Unix では `/bin/sh`、Windows では `PATH` 上の `pwsh.exe` で実行します。展開に失敗するとジョブも失敗します。", "rarallel --use-compress-program gzip --use-decompress-program 'gzip -dc' cat '{}' ::: README.md", "意図的差異"],
     ["--use-sockets-instead-of-threads --usesocketsinsteadofthreads", "resources", "", "CPU ソケット数を並列数の計算基準に使用", "macOS と Linux で既定の並列数や `-j100%` の基準をソケット数に変更します。コア数に基づく指定と併用した場合はこちらが優先されます。取得できる数は `--number-of-sockets` で確認できます。", "rarallel --use-sockets-instead-of-threads -j100% echo '{}' ::: a b c", "対応"],
     ["-v", "output", "", "実行前のコマンドを標準出力に表示", "各ジョブの置換を展開したコマンドを、実際に起動する直前に標準出力へ書きます。`--silent` を併用するとこの表示を抑えられます。コマンドを実行せずに確認する場合は `--dry-run` を使います。", "rarallel -v echo '{}' ::: red blue", "対応"],
     ["--verbose -t", "output", "", "実行前のコマンドを標準エラーに表示", "各ジョブの起動直前に展開済みのコマンドを標準エラーへ書き、標準出力を処理結果のために残します。`--silent` を付けてもこの表示は維持されます。", "rarallel -t echo '{}' ::: red blue", "対応"],
@@ -1771,7 +1771,7 @@ cargo build --locked --release</pre>
       const binary = windows ? '.\\target\\release\\rarallel.exe' : './target/release/rarallel';
       all('#try .binary').forEach(node => node.textContent = binary);
       $('#platform-note').textContent = windows ?
-        'Windows 11 ARM64 で ARM64 版と x64 版（エミュレーション）を確認済みです。x64 実機での検証は未実施です。' :
+        'Windows では PowerShell 7（pwsh.exe）を PATH に追加してください。現行版の Windows ARM64・x64 での実機検証は未実施です。' :
         'Apple Silicon 搭載の macOS で実行試験済みです。Linux x64 と WSL の実機検証は未実施です。';
       resetCopy($('[data-copy="try"]'));
     }

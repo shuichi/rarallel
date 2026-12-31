@@ -15,21 +15,30 @@ def test(binary, root):
     work.mkdir()
     # All runners start in work. Keep the semaphore cache in root without
     # exposing special characters in the host's temp path to CLI diagnostics.
-    env = dict(os.environ, PARALLEL_HOME=os.pardir, TMPDIR=os.curdir, PYTHONIOENCODING="utf-8",
-               PARALLEL_SHELL="cmd.exe" if os.name == "nt" else "/bin/sh")
+    env = dict(os.environ, PARALLEL_HOME=os.pardir, TMPDIR=os.curdir, PYTHONIOENCODING="utf-8")
     env.pop("PARALLEL", None)
+    if os.name == "nt":
+        env.pop("PARALLEL_SHELL", None)
+        env["SHELL"] = "cmd.exe"  # Windows must ignore SHELL and default to pwsh.exe.
+    else:
+        env["PARALLEL_SHELL"] = "/bin/sh"
 
-    def run(args, data=b"", code=0, stderr=b""):
+    def run(args, data=b"", code=0, stderr=b"", *, overrides=None):
         # A bare invocation must have no flags, even --plain.
         cmd = [str(binary), "--plain", *args] if args else [str(binary)]
         child_env = env if args else dict(env, HOME=str(root), USERPROFILE=str(root),
                                           XDG_CONFIG_HOME=str(root), XDG_CONFIG_DIRS="")
+        if overrides:
+            child_env = {**child_env, **overrides}
         proc = subprocess.run(
             cmd, input=data, cwd=work, env=child_env,
             capture_output=True, timeout=30
         )
         assert proc.returncode == code, (args, proc.returncode, proc.stderr[:1000])
-        assert proc.stderr == stderr, (args, proc.stderr[:1000])
+        if callable(stderr):
+            assert stderr(proc.stderr), (args, proc.stderr[:1000])
+        else:
+            assert proc.stderr == stderr, (args, proc.stderr[:1000])
         return proc.stdout
 
     assert run([]) == b""
@@ -146,19 +155,55 @@ sys.stdout.buffer.write(p.read_bytes())
     assert run(probe).splitlines() == [b"admitted"]
     print("PASS foreground semaphore contention, timeout and release")
 
+    def requires_pwsh(data):
+        return b"pwsh" in data.lower()
+
+    unsupported = ["cmd.exe", "powershell.exe"]
     if os.name == "nt":
-        assert run(["--shell", "cmd.exe", "-k", "echo", "{}", ":::", "one", "two"]
-                   ).splitlines() == [b"one", b"two"]
-        print("PASS cmd.exe")
-        checked = False
-        for shell in ("powershell.exe", "pwsh.exe"):
-            if shutil.which(shell):
-                result = run(["--shell", shell, "-k", "Write-Output", "{}",
-                              ":::", "one two", "one'two", "$HOME"])
-                assert result.splitlines() == [b"one two", b"one'two", b"$HOME"], result
-                checked = True
-                print("PASS", shell)
-        assert checked, "Neither Windows PowerShell nor pwsh was found"
+        unsupported.append("sh.exe")
+    for shell in unsupported:
+        opts = ["--shell", shell, "echo", "{}", ":::", "unused"]
+        assert run(["--fast", *opts], code=255, stderr=requires_pwsh) == b""
+        if os.name == "nt":
+            assert run(opts, code=255, stderr=requires_pwsh) == b""
+
+    pwsh = shutil.which("pwsh.exe" if os.name == "nt" else "pwsh")
+    if os.name == "nt":
+        assert pwsh, "pwsh.exe is required for Windows shell jobs"
+        assert run([], b"Write-Output $PSVersionTable.PSEdition\n").splitlines() == [b"Core"]
+        legacy = {"PARALLEL_SHELL": "cmd.exe"}
+        assert run(["echo", "{}", ":::", "unused"], overrides=legacy,
+                   code=255, stderr=requires_pwsh) == b""
+        # --exec needs neither a usable shell setting nor pwsh on PATH.
+        out = run([*display, "{}", ":::", "direct"], overrides={**legacy, "PATH": str(work)})
+        assert out.splitlines() == [b"direct"], out
+        out = run(["--fast", "-k"], b"Write-Output before\nexit 7\nWrite-Output after\n")
+        assert out.splitlines() == [b"before", b"after"], out
+        print("PASS default pwsh, unsupported shells and direct execution without pwsh")
+
+    if pwsh:
+        opts = ["--shell", pwsh, "-k"]
+        values = ["one two", "one'two", "$HOME", "日本語’水", "a&b"]
+        expected = [s.encode() for s in values]
+        if os.name == "nt":
+            value = " ".join(values)
+            out = run([*opts, "Write-Output", "{}", ":::", value], overrides=legacy)
+            assert out.splitlines() == [value.encode()], out
+        # A repeated PID distinguishes batching from one PowerShell per input.
+        lines = run([*opts, "--fast", "Write-Output $PID; Write-Output {}", ":::",
+                     *values]).splitlines()
+        assert lines[1::2] == expected, lines
+        assert lines[::2] == [lines[0]] * len(values) and lines[0].isdigit(), lines
+        failure = (b"& $env:RARALLEL_TEST_PYTHON -c 'import sys; sys.exit(7)'"
+                   if os.name == "nt" else b"/bin/sh -c 'exit 7'")
+        # Exception formatting is localized. An earlier error in that job must survive it.
+        out = run(["-k", "--fast", "--halt", "never"],
+                  failure + b"\nWrite-Output between\nWrite-Error bad -ErrorAction SilentlyContinue\n"
+                  b"exit 4\nexit 0\nWrite-Error first; throw 'last'\nWrite-Output after\n", code=4,
+                  overrides={"PARALLEL_SHELL": pwsh, "RARALLEL_TEST_PYTHON": sys.executable},
+                  stderr=lambda data: data.startswith(b"first") and b"last" in data)
+        assert out.splitlines() == [b"between", b"after"], out
+        print("PASS", pwsh, "and --fast")
 
 
 if __name__ == "__main__":

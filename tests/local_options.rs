@@ -21,7 +21,7 @@ fn cmd(dir: &Path) -> Command {
     #[cfg(unix)]
     c.env("PARALLEL_SHELL", "/bin/sh");
     #[cfg(windows)]
-    c.env("PARALLEL_SHELL", "cmd.exe");
+    c.env("PARALLEL_SHELL", "pwsh.exe");
     c
 }
 fn run(dir: &Path, args: &[&str], code: i32) -> Output {
@@ -108,13 +108,16 @@ fn silent_overrides_only_stdout_command_echo() {
         let args = [flags, &["echo", ":::", "ok"]].concat();
         run(tmp.path(), &args, 0)
     };
-    // The shell's own line ending differs between cmd.exe and /bin/sh.
+    // The shell's own line ending differs between pwsh.exe and /bin/sh.
     let normal = echo(&[]);
     assert!(
         !normal.stdout.is_empty() && normal.stderr.is_empty(),
         "{normal:?}"
     );
+    #[cfg(unix)]
     let command = b"echo ok\n";
+    #[cfg(windows)]
+    let command = b"echo 'ok'\n";
     assert_eq!(
         echo(&["-v"]).stdout,
         [command.as_slice(), &normal.stdout].concat()
@@ -213,6 +216,70 @@ fn load_and_job_limit_files_are_read_as_data() {
     }
     fs::write(dir.join("load"), "NaN").unwrap();
     run(dir, &args, 255);
+}
+
+#[test]
+fn fast_dry_run_uses_the_selected_shell_without_launching_it() {
+    let tmp = tempdir().unwrap();
+    let dir = tmp.path();
+    for shell in ["pwsh", "missing directory/PwSh.EXE"] {
+        let args = [
+            "--shell",
+            shell,
+            "--fast",
+            "--dry-run",
+            "echo",
+            ":::",
+            "a b",
+            "a&b",
+        ];
+        let out = run(dir, &args, 0);
+        assert_eq!(out.stdout, b"echo 'a b'\necho 'a&b'\n");
+        assert!(out.stderr.is_empty());
+        run(
+            dir,
+            &["--shell", shell, "--fast", "--check", "--exec", "echo"],
+            255,
+        );
+    }
+    for shell in ["fish", "cmd.exe", "powershell.exe"] {
+        run(dir, &["--shell", shell, "--fast", "--check", "echo"], 255);
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_shell_selection_is_validated_before_opening_logs() {
+    let tmp = tempdir().unwrap();
+    let dir = tmp.path();
+    for shell in ["cmd.exe", "PowerShell.EXE", "sh", "pwsh.cmd"] {
+        let out = run(
+            dir,
+            &["--shell", shell, "--joblog", "jobs", "echo", ":::", "x"],
+            255,
+        );
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("pwsh"),
+            "{out:?}"
+        );
+        assert!(!dir.join("jobs").exists());
+    }
+    let invoke = |args: &[&str]| {
+        cmd(dir)
+            .env("PARALLEL_SHELL", "cmd.exe")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    assert_eq!(invoke(&["--check", "echo"]).status.code(), Some(255));
+    // --exec bypasses the shell for jobs, but not for an external probe.
+    let probe = invoke(&["--exec", "--limit", "exit 0", "--check", BIN]);
+    assert_eq!(probe.status.code(), Some(255), "{probe:?}");
+    let checked = invoke(&["--shell", "pwsh", "--check", "echo"]);
+    assert!(checked.status.success(), "{checked:?}");
+    let direct = invoke(&["--exec", BIN, "--version", ":::", "x"]);
+    assert!(direct.status.success(), "{direct:?}");
+    assert!(direct.stdout.starts_with(b"rarallel "));
 }
 
 #[cfg(unix)]
@@ -476,14 +543,15 @@ fn plus_total_outside_command_and_explicit_override() {
         ],
         0,
     );
-    assert_eq!(out.stdout, b"echo a\necho b\n");
+    #[cfg(unix)]
+    let (first, second) = (b"echo a\n", b"echo b\n");
+    #[cfg(windows)]
+    let (first, second) = (b"echo 'a'\n", b"echo 'b'\n");
+    assert_eq!(out.stdout, [first.as_slice(), second].concat());
     assert_eq!(fs::read(root.join("row-2")).unwrap(), b"2/2 b");
     for (flags, expected) in [
-        (&["--filter", "{#} == {##}"][..], &b"echo b\n"[..]),
-        (
-            &["--total-jobs", "1", "--filter", "{#} == {##}"],
-            b"echo a\n",
-        ),
+        (&["--filter", "{#} == {##}"][..], second),
+        (&["--total-jobs", "1", "--filter", "{#} == {##}"], first),
     ] {
         let args = [
             &["--dry-run", "--plus"][..],

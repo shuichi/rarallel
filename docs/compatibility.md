@@ -46,7 +46,7 @@
 | 対応 | `--eof` `-e` |  |  |
 | 意図的差異 | `--eta` | あり | 標準エラーに残件数・残り時間・平均時間を表示。推定方法と丸めは独自 |
 | 対応 | `--extensionreplace` `--er` |  |  |
-| 制限付き対応 | `--fast` | あり | POSIX シェル専用。タグ・TSV ログ・対話確認の併用時は個別実行。--timeout、--results、プール等との併用不可 |
+| 制限付き対応 | `--fast` | あり | 全 OS で pwsh、Unix では POSIX 系シェルにも対応。タグ・TSV ログ・対話確認の併用時は個別実行。--exec、--timeout、--results、プール等との併用不可 |
 | 対応 | `--fg` | あり |  |
 | 対応 | `--fifo` | あり | Unix のみ |
 | 対象外 | `--filter-hosts` `--filterhosts` `--filter-host` |  |  |
@@ -70,7 +70,7 @@
 | 制限付き対応 | `--match` | あり | 後戻りは最大 100 万回。不一致は警告し、捕捉値は空文字。GNU が返すことのある 1 は補わない |
 | 対応 | `--max-args` `--maxargs` `-n` | あり |  |
 | 制限付き対応 | `--max-chars` `--maxchars` `-s` | あり | 展開後の長さを OS 別に見積もる。スロット番号や総件数は安全側に桁を確保するため上限付近で分割・拒否位置が異なる |
-| OS 制約 | `--max-line-length-allowed` `--maxlinelengthallowed` | あり | Unix は外部 echo で実測。Windows は cmd.exe 8191、その他 32767 UTF-16 単位 |
+| OS 制約 | `--max-line-length-allowed` `--maxlinelengthallowed` | あり | Unix は外部 echo で実測。Windows は 32767 UTF-16 単位 |
 | 対応 | `--max-lines` `--maxlines` `-l` |  |  |
 | 制限付き対応 | `--max-procs` `--maxprocs` `-P` `--jobs` `-j` | あり | -j0 は Unix で記述子予算に応じ最大 4096、Windows で最大 512。上限ファイルの再読込と auto の調整は独自 |
 | 対応 | `--max-replace-args` `--maxreplaceargs` `-N` | あり |  |
@@ -122,7 +122,7 @@
 | 対応 | `--seqreplace` | あり |  |
 | 制限付き対応 | `--shard` | あり | --pipe の固定ワーカー。列名・列番号のみ。同一実行中は同じキーを同じワーカーへ送る。割当番号は不定のため、連番による再開は 255。再試行も不可 |
 | 意図的差異 | `--shebang` `--hashbang` | あり | 先頭でのみ解釈。ひとまとまりの引数を分割するが環境変数やコマンドは再展開しない。--shebang-wrap は対象外 |
-| 対応 | `--shell-completion` `--shellcompletion` | あり | Bash、Zsh、PowerShell（pwsh）。auto は選択したシェル名から判定。候補は rarallel 用 |
+| 対応 | `--shell-completion` `--shellcompletion` | あり | bash、zsh、pwsh（補完の別名は powershell）。auto は選択したシェル名から判定。候補は rarallel 用 |
 | 対応 | `--shell-quote` `--shellquote` `--shell_quote` | あり |  |
 | OS 制約 | `--show-limits` `--showlimits` | あり | OS と環境に依存。Windows はシェルと起動引数を考慮した概算 |
 | 対応 | `--shuf` | あり | 実行ごとに入力順が変わるため、--resume・--resume-failed・--resume-verified との併用は 255 |
@@ -153,10 +153,10 @@
 | OS 制約 | `--tty` | あり | 既定は 1 並列・非グループ化。端末の取得方法は OS 依存。出力オプション併用時の GNU 内部例外は再現しない |
 | 対応 | `--ungroup` `-u` | あり |  |
 | 意図的差異 | `--unsafe` | あり | 一部の環境変数の文字種警告だけを抑制。値の末尾にある制御文字も自動で書き換えない |
-| 意図的差異 | `--use-compress-program` `--compress-program` `--usecompressprogram` `--compressprogram` | あり | システムシェルで指定コマンドを実行。空の指定は起動前に拒否し、圧縮失敗はジョブ失敗 |
+| 意図的差異 | `--use-compress-program` `--compress-program` `--usecompressprogram` `--compressprogram` | あり | Unix は /bin/sh、Windows は PATH 上の pwsh.exe で指定コマンドを実行。空の指定は起動前に拒否し、圧縮失敗はジョブ失敗 |
 | 対応 | `--use-cores-instead-of-threads` `--usecoresinsteadofthreads` |  |  |
 | 対応 | `--use-cpus-instead-of-cores` `--usecpusinsteadofcores` |  |  |
-| 意図的差異 | `--use-decompress-program` `--decompress-program` `--usedecompressprogram` `--decompressprogram` | あり | 空の指定は起動前に拒否。展開器の失敗による出力欠落を成功扱いしない |
+| 意図的差異 | `--use-decompress-program` `--decompress-program` `--usedecompressprogram` `--decompressprogram` | あり | Unix は /bin/sh、Windows は PATH 上の pwsh.exe で指定コマンドを実行。空の指定は起動前に拒否。展開器の失敗による出力欠落を成功扱いしない |
 | 対応 | `--use-sockets-instead-of-threads` `--usesocketsinsteadofthreads` |  |  |
 | 対応 | `-v` | あり |  |
 | 対応 | `--verbose` `-t` | あり |  |

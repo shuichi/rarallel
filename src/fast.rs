@@ -3,10 +3,11 @@
 use crate::{
     cli::Options,
     model::{Job, Payload},
-    raw, template,
+    platform, raw, template,
 };
 use anyhow::{Result, ensure};
-use std::{path::Path, sync::Arc};
+use std::{ffi::OsStr, path::Path, sync::Arc};
+use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
 
 // A shell batch is opaque to the scheduler. Use ordinary jobs when we need
@@ -20,8 +21,9 @@ pub fn validate(o: &Options) -> Result<()> {
         .file_stem()
         .and_then(|s| s.to_str());
     ensure!(
-        matches!(shell, Some("sh" | "bash" | "zsh" | "dash" | "ksh")),
-        "--fast requires a POSIX-style shell"
+        platform::is_pwsh(&o.template.shell)
+            || matches!(shell, Some("sh" | "bash" | "zsh" | "dash" | "ksh")),
+        "--fast requires pwsh or a POSIX-style shell"
     );
     ensure!(
         !o.input.pipe
@@ -53,6 +55,16 @@ pub fn validate(o: &Options) -> Result<()> {
     Ok(())
 }
 
+pub fn command(shell: &OsStr) -> Command {
+    if platform::is_pwsh(shell) {
+        let driver = OsStr::new(include_str!("fast.ps1"));
+        return Command::from(platform::shell_command(shell, driver));
+    }
+    let mut cmd = Command::new(shell);
+    cmd.arg("-s");
+    cmd
+}
+
 type Source = (mpsc::Receiver<Job>, oneshot::Receiver<Result<()>>);
 pub fn batches(o: &Options, (rx, done): Source) -> Source {
     let (tx, replay) = mpsc::channel(2);
@@ -72,11 +84,13 @@ async fn write_batches(
     tx: mpsc::Sender<Job>,
     done: oneshot::Receiver<Result<()>>,
 ) -> Result<()> {
+    let pwsh = platform::is_pwsh(&template.shell);
+    let count_in_sh = propagate && !pwsh;
     let mut size = 300;
     let mut seq = 0;
     loop {
         let mut script = Vec::new();
-        if propagate {
+        if count_in_sh {
             script.extend_from_slice(b"_rarallel_failures=0\n")
         }
         let mut n = 0;
@@ -86,22 +100,32 @@ async fn write_batches(
                 continue;
             }
             let line = template::render(&template, &job, 1, &Default::default())?;
-            if propagate {
-                script.extend_from_slice(b"(\n")
-            }
-            script.extend_from_slice(&raw(&line[0]));
-            script.push(b'\n');
-            if propagate {
-                script.extend_from_slice(b") || _rarallel_failures=$((_rarallel_failures+1))\n")
+            let line = raw(&line[0]);
+            if pwsh {
+                // Pass whole commands, including embedded newlines, to the
+                // PowerShell driver. It also handles exit status collection.
+                std::str::from_utf8(&line)?;
+                ensure!(!line.contains(&0), "NUL in pwsh command");
+                if n > 0 {
+                    script.push(0);
+                }
+                script.extend_from_slice(&line);
+            } else if count_in_sh {
+                script.extend_from_slice(b"(\n");
+                script.extend_from_slice(&line);
+                script.extend_from_slice(b"\n) || _rarallel_failures=$((_rarallel_failures+1))\n");
+            } else {
+                script.extend_from_slice(&line);
+                script.push(b'\n');
             }
             n += 1;
         }
         if n == 0 {
             break;
         }
-        if propagate {
+        if count_in_sh {
             script.extend_from_slice(b"if [ \"$_rarallel_failures\" -gt 100 ]; then exit 101; fi\nexit \"$_rarallel_failures\"\n");
-        } else {
+        } else if !pwsh {
             script.extend_from_slice(b"exit 0\n")
         }
         seq += 1;

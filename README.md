@@ -2,7 +2,7 @@
 
 Rust で実装したローカル並列実行コマンドです。GNU Parallel 20261222 のローカル実行と互換性を持つことを目標にしています。**現在は実験版です。** 既存スクリプトを置き換える前に [互換表](docs/compatibility.md) と `--check` で利用する構文を確認してください。オプション名を認識しても、全組み合わせの動作が一致するとは限りません。
 
-macOS（Apple Silicon）で実行試験を行い、**Windows ARM64 ネイティブ版**も実機で動作を確認しました。Windows x64、Linux x64、WSL の実機検証は未実施です。
+macOS（Apple Silicon）で実行試験を行いました。現行版の Windows（ARM64・x64）、Linux x64、WSL での実機検証は未実施です。
 
 互換性の判断では、実装の単純さと堅牢性、3 OS での一貫性、GNU 版を単独実行した場合との一致の順に優先します。[外部仕様](SPEC.md#互換性の境界) には対応範囲や意図的な差異を、[検証記録](docs/validation.md) には実機で比較した条件をまとめています。
 
@@ -28,7 +28,9 @@ rarallel は次の指定とその別名を **未定義オプション** とし�
 | Windows x64（Intel / AMD） | `windows-x64.zip` |
 | Windows ARM64 | `windows-arm64.zip` |
 
-ダウンロードしたファイルの SHA-256 を同じリリースの `SHA256SUMS` と照合してから展開します。展開先で `./rarallel --version`（Windows の PowerShell では `.\rarallel.exe --version`）を実行して確認してください。実行ファイルを `PATH` が通ったディレクトリに置くと、どこからでも `rarallel` で起動できます。
+ダウンロードしたファイルの SHA-256 を同じリリースの `SHA256SUMS` と照合してから展開します。展開先で `./rarallel --version`（Windows では `.\rarallel.exe --version`）を実行して確認してください。実行ファイルを `PATH` が通ったディレクトリに置くと、どこからでも `rarallel` で起動できます。
+
+**Windows のジョブ用シェルは PowerShell 7（`pwsh.exe`）です。** `pwsh.exe` を `PATH` に追加するか、`--shell` または `PARALLEL_SHELL` でパスを指定してください。`--exec` による実行ファイルの直接起動には `pwsh` は不要です。
 
 ## ビルド
 
@@ -81,6 +83,17 @@ printf 'name\tid\nAlice\t1\n' | rarallel --dry-run --header : echo '{id}' '{name
 ```
 
 GNU 版の長いオプション名は、一つの指定に絞れる範囲で省略できます。例えば `--dry` は `--dry-run` として動作します。`--jo` は `--jobs` と `--joblog` の両方に該当するためエラーになります。スクリプトでは正式名を推奨します。
+
+### 短いコマンドをまとめて実行する
+
+`--fast` は複数のジョブをまとめ、シェルの起動回数を減らします。外部プログラムはジョブごとに起動します。次は Windows の `pwsh` で通常実行と一括実行を比べる例です。
+
+```powershell
+rarallel -k Write-Output '{}' ::: 'one two' three
+rarallel -k --fast Write-Output '{}' ::: 'one two' three
+```
+
+同じバッチ内では、変数や作業ディレクトリの変更が後のジョブに影響することがあります。macOS と Linux では POSIX 系シェルと `pwsh` で `--fast` を使えます。
 
 ### 入力と結果ファイル
 
@@ -193,7 +206,7 @@ rarallel -j2 --filter '{} % 2 == 0' --template 'params.in=run-{#}.ini' \
 - `--timeout 200%` は完了時間の中央値の推定値を使い、実行中のジョブにも反映します。固定時間は秒数か `1m30s` のように指定します。GNU 版に合わせて `20ms` や `.5` はエラーになります。`0.02` や `0.5` を使ってください。`--retries '{1}'` は第 1 列で試行回数を指定できます。固定値と置換結果の前後にある ASCII 空白は取り除きます。
 - `--limit 'コマンド'` は終了値 0 で起動、1 で保留、2 で直近のジョブの停止を要求します。`mem`、`load`、`io` も選べます。`--memfree` は空きメモリが指定量の半分を下回ると新しいジョブを停止し、入力を再送可能な場合に再投入します。副作用のある処理は再実行に備えてください。`--memsuspend` は Unix の停止・再開シグナルを使います。
 - `--color`、`--color-failed`、`--ctag`、`--ctag-string` はパイプでも ANSI 色指定を出力します。`--bar` は進捗率と入力値を表示します。`--latest-line` は CRLF を含む直近の行を更新します。非端末では各ジョブの最終行を 1 回表示します。
-- `--compress` は利用可能な外部圧縮プログラムを探し、見つからなければ非圧縮で動作します。`--use-compress-program` と `--use-decompress-program` で指定するシェルコマンドは信頼できるものに限ってください。展開失敗時のデータ欠損を検出するとエラーで終了します。
+- `--compress` は利用可能な外部圧縮プログラムを探し、見つからなければ非圧縮で動作します。`--use-compress-program` と `--use-decompress-program` で指定したコマンドは Unix では `/bin/sh`、Windows では `PATH` 上の `pwsh.exe` で実行します。圧縮・展開用のシェルは `--shell` や `--exec` で変わりません。信頼できるコマンドだけを指定してください。展開失敗時のデータ欠損を検出するとエラーで終了します。
 - `--tty` は既定で 1 並列、非グループ化です。`-o` は端末からの入力、`-p` は実行前の確認です。拒否した場合、個別の結果ファイルは作成・更新しません。`--tmux` と `--tmux-pane` はインストール済みの tmux で専用サーバーを起動し、全ジョブ終了時に閉じます。
 - `--record-env` は設定ディレクトリの `ignored_vars` に環境変数名を保存します。`--min-version` が比較するのは互換対象の 20261222 です。rarallel のバージョンは `--version` で確認してください。
 - `--shebang` はスクリプト先頭を読み飛ばし、残りを引数として読みます。`--embed` は現在の OS・CPU 用の実行ファイルを含む POSIX シェル関数を出力します。`--combineexec 出力名 実行ファイル` はローカルの実行ファイルも同梱します。展開には `base64` と実行可能な一時領域が必要です。
@@ -299,8 +312,8 @@ SLURM_ARRAY_TASK_ID=2 SLURM_CPUS_PER_TASK=4 bash batch.sbatch local-run
 - 正規表現によるレコード分割とヘッダーには約 8 MiB の制限があります。`--group-by`、`--bin`、`--shard` の単一バイト区切りではキー自体が 8 MiB まで、正規表現区切りではキーが先頭 8 MiB 内に収まる必要があります。8 MiB を超える CSV 行では、先頭 8 MiB でキーの次の列まで読み取れる必要があります。
 - `--pipe --tee` は CSV や複数の `:::`、`:::+`、`--link` でも、全ジョブを同時起動できる場合に逐次配信します。引数ファイルや負荷制御など一部の条件では全入力を一時保存するため、有限入力が必要です。
 - `--buffer-limit` は出力ストリームごとに既定 1 MiB、`--memory-limit` はグループ出力全体で既定 64 MiB のバッファ予算です。プロセス全体の RSS 上限ではありません。`--tmpdir` で入力と出力の一時保存先を指定できます。十分な空き容量を確保してください。
-- `--fast` は POSIX 系シェルで複数コマンドをまとめて実行します。同じバッチ内でシェル状態が共有されます。`-p`、`--tag`、`--tagstring`、`--joblog` の併用時はジョブごとにシェルを起動するため、速度やシェル状態の共有に差があります。通常は失敗数を返さず、`--halt never` で失敗数を返します。
-- Windows では PowerShell・cmd の引用規則に制約があり、複雑な引数には `--exec` を推奨します。`--fifo`、バックグラウンドセマフォ、`--nice` は Unix 専用です。負荷・空きメモリ・物理 CPU の監視は macOS / Linux 向けです。
+- `--fast` に `-p`、`--tag`、`--tagstring`、`--joblog` を併用するとジョブごとにシェルを起動します。既定では失敗数を返しません。失敗数を終了コードに反映するには `--halt never` を指定します。`--fast` と `--exec` は併用できません。
+- Windows で複雑な引数を実行ファイルに渡すには `--exec` を推奨します。`--fifo`、バックグラウンドセマフォ、`--nice` は Unix 専用です。負荷・空きメモリ・物理 CPU の監視は macOS / Linux 向けです。
 - `--semaphore` は全 OS で rarallel 専用のファイルロックを使います。別の端末から同じ資源を使う場合は、同じマシンでキャッシュディレクトリ、`--id`、`-j` をそろえてください。例えば `rarallel --semaphore --id gpu0 -j1 --fg python train.py` は同時に 1 件だけ実行します。Windows での実行と `-p` による対話確認には `--fg` が必要です。GNU Parallel とはロックを共有しません。
 - `--tmux` 系はパイプ入力と併用できません。時間推定、進捗表示、診断文、リソース上限、特殊な組み合わせには差異が残ります。
 
@@ -342,7 +355,7 @@ python3 scripts/bench.py
 
 [ベンチマーク](docs/benchmarks.md)では、ファイルのチェックサム計算、ログの圧縮と抽出、CSV からの画像生成など 8 ケースで GNU Parallel 20261222 と比較します。`python3 scripts/bench.py --quick` で動作を確認できます。通常の計測では各回の出力を検証し、所要時間と処理量を `target/bench.json` に保存します。比較には `scripts/reference.sh` で用意した固定版を優先し、`GNU_PARALLEL` でも指定できます。
 
-詳しい使い方は [man ページ](man/rarallel.1) と `rarallel --help`、内部設計は [実行モデル](docs/architecture.md) を参照してください。補完スクリプトは `rarallel --shell-completion bash` で生成できます。`zsh`、`powershell`（`pwsh`）も指定できます。`--shell-completion auto` は `--shell`、`PARALLEL_SHELL`、`SHELL` の優先順でシェル名を判定します。
+詳しい使い方は [man ページ](man/rarallel.1) と `rarallel --help`、内部設計は [実行モデル](docs/architecture.md) を参照してください。補完スクリプトは `rarallel --shell-completion bash` で生成できます。`zsh`、`pwsh` も指定できます。補完の指定では `powershell` は `pwsh` の別名です。`--shell-completion auto` はジョブ用シェルの名前から判定します。
 
 ### リリースの準備
 

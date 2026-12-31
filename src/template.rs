@@ -16,7 +16,9 @@ use regex::bytes::{Regex, RegexBuilder};
 use crate::{
     field_regex::FieldRegex,
     model::{Job, TemplateOptions},
-    os, raw,
+    os,
+    platform::is_pwsh,
+    raw,
 };
 
 type Pools = BTreeMap<String, String>;
@@ -266,7 +268,7 @@ fn argv_context(opts: &TemplateOptions) -> bool {
 }
 
 fn shell_command(opts: &TemplateOptions, mut words: Vec<Vec<u8>>) -> Result<Vec<OsString>> {
-    if opts.quote && powershell(&opts.shell) {
+    if opts.quote && is_pwsh(&opts.shell) {
         // PowerShell treats a quoted executable as a string expression until
         // it sees the invocation operator.
         words.insert(0, b"&".to_vec());
@@ -992,14 +994,8 @@ fn format_field(value: &[u8], spec: &str) -> Result<Vec<u8>> {
     Ok(rendered)
 }
 
-fn powershell(shell: &OsStr) -> bool {
-    Path::new(shell)
-        .file_stem()
-        .is_some_and(|s| s.eq_ignore_ascii_case("powershell") || s.eq_ignore_ascii_case("pwsh"))
-}
-
 pub(crate) fn quote(value: &[u8], shell: &OsStr) -> Result<Vec<u8>> {
-    if powershell(shell) {
+    if is_pwsh(shell) {
         let mut text = String::from("'");
         for c in std::str::from_utf8(value)?.chars() {
             // PowerShell recognizes curly single quotes as string delimiters.
@@ -1015,24 +1011,6 @@ pub(crate) fn quote(value: &[u8], shell: &OsStr) -> Result<Vec<u8>> {
         .file_stem()
         .and_then(OsStr::to_str)
         .unwrap_or("");
-    if shell.eq_ignore_ascii_case("cmd") {
-        if !value.is_empty()
-            && value
-                .iter()
-                .all(|b| b.is_ascii_alphanumeric() || b"-_.+/:\\".contains(b))
-        {
-            return Ok(value.to_vec());
-        }
-        ensure!(
-            !value.iter().any(|b| b"%!\r\n\"".contains(b)),
-            "cmd cannot quote this argument safely, use --exec"
-        );
-        let mut out = vec![b'"'];
-        out.extend_from_slice(value);
-        out.extend(value.iter().rev().take_while(|b| **b == b'\\'));
-        out.push(b'"');
-        return Ok(out);
-    }
     if shell == "rc" {
         let mut out = vec![b'\''];
         for &b in value {
@@ -1303,14 +1281,16 @@ mod tests {
     }
 
     #[test]
-    fn windows_command_line_dialects() {
+    fn pwsh_quotes_literal_arguments() {
         let mut opts = command(&["Write-Output", "{}"]);
         opts.shell = "pwsh.exe".into();
         opts.quote = true;
         assert_eq!(line(&opts, &job(&["a’b"])), "& 'Write-Output' 'a’’b'");
         assert_eq!(quote(b"a'b", OsStr::new("pwsh.exe")).unwrap(), b"'a''b'");
-        assert_eq!(quote(b"a&b", OsStr::new("cmd.exe")).unwrap(), b"\"a&b\"");
-        assert!(quote(b"%VAR%", OsStr::new("cmd.exe")).is_err());
+        assert_eq!(
+            quote(b"$env:TEMP & %", OsStr::new("PWSH")).unwrap(),
+            b"'$env:TEMP & %'"
+        );
     }
 
     #[test]

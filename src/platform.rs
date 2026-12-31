@@ -2,38 +2,24 @@
 use std::{ffi::OsStr, io, path::Path};
 use tokio::process::{Child, Command};
 
+pub(crate) const DEFAULT_SHELL: &str = if cfg!(windows) { "pwsh.exe" } else { "/bin/sh" };
+
+pub(crate) fn is_pwsh(shell: &OsStr) -> bool {
+    Path::new(shell).file_name().is_some_and(|name| {
+        name.eq_ignore_ascii_case("pwsh") || name.eq_ignore_ascii_case("pwsh.exe")
+    })
+}
+
 /// The caller supplies one already rendered shell program. Keep invocation
 /// quoting identical for synchronous and asynchronous subprocesses.
 pub(crate) fn shell_command(shell: &OsStr, program: &OsStr) -> std::process::Command {
     let mut cmd = std::process::Command::new(shell);
-    let stem = Path::new(shell)
-        .file_stem()
-        .unwrap_or_default()
-        .to_string_lossy();
-    match stem.to_ascii_lowercase().as_str() {
-        "cmd" => {
-            cmd.args(["/D", "/S", "/C"]);
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                // cmd /S removes one outer quote pair. Standard argv escaping
-                // would insert backslashes before quotes in the program.
-                let mut line = std::ffi::OsString::from("\"");
-                line.push(program);
-                line.push("\"");
-                cmd.raw_arg(line);
-            }
-            #[cfg(not(windows))]
-            cmd.arg(program);
-        }
-        "powershell" | "pwsh" => {
-            cmd.args(["-NoProfile", "-NonInteractive", "-Command"])
-                .arg(program);
-        }
-        _ => {
-            cmd.arg("-c").arg(program);
-        }
+    if is_pwsh(shell) {
+        cmd.args(["-NoProfile", "-NonInteractive", "-Command"]);
+    } else {
+        cmd.arg("-c");
     }
+    cmd.arg(program);
     cmd
 }
 

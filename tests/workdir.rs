@@ -16,7 +16,7 @@ fn invoke(root: &Path, program: &Path, args: &[&str]) -> Output {
     #[cfg(unix)]
     cmd.env("PARALLEL_SHELL", "/bin/sh");
     #[cfg(windows)]
-    cmd.env("PARALLEL_SHELL", "cmd.exe");
+    cmd.env("PARALLEL_SHELL", "pwsh.exe");
     cmd.current_dir(root)
         .env_remove("PARALLEL")
         .env("HOME", root)

@@ -72,8 +72,7 @@ fn programs(o: &Options) -> Result<(OsString, OsString)> {
 
 fn command(spec: &OsStr) -> Command {
     // Compression programs use the system shell independently of the job.
-    let shell = if cfg!(windows) { "cmd.exe" } else { "/bin/sh" };
-    crate::platform::shell_command(OsStr::new(shell), spec)
+    crate::platform::shell_command(OsStr::new(crate::platform::DEFAULT_SHELL), spec)
 }
 
 fn spawn(name: &OsStr, input: Stdio, output: Stdio) -> Result<tokio::process::Child> {

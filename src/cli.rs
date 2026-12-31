@@ -641,16 +641,10 @@ pub fn parse(args: Vec<OsString>) -> Result<Options> {
         memory_limit: 64 << 20,
         ..Options::default()
     };
-    o.template.shell = env::var_os("PARALLEL_SHELL")
-        .filter(|s| !s.is_empty())
-        .or_else(|| env::var_os("SHELL"))
-        .unwrap_or_else(|| {
-            if cfg!(windows) {
-                "cmd.exe".into()
-            } else {
-                "/bin/sh".into()
-            }
-        });
+    let shell = env::var_os("PARALLEL_SHELL").filter(|s| !s.is_empty());
+    #[cfg(unix)]
+    let shell = shell.or_else(|| env::var_os("SHELL"));
+    o.template.shell = shell.unwrap_or_else(|| crate::platform::DEFAULT_SHELL.into());
     let mut sep = ":::".to_owned();
     let mut fsep = "::::".to_owned();
     let mut end = None;
@@ -1010,6 +1004,14 @@ pub fn parse(args: Vec<OsString>) -> Result<Options> {
     }
     if o.info.is_some() || o.action.is_some() {
         return Ok(o);
+    }
+    // An external --limit probe uses the job shell even with --exec.
+    #[cfg(windows)]
+    if !o.template.exec || o.limit.is_some() {
+        ensure!(
+            crate::platform::is_pwsh(&o.template.shell),
+            "Windows shell jobs require pwsh.exe (PowerShell 7). Check --shell or PARALLEL_SHELL"
+        );
     }
     ensure!(
         !sep.is_empty() && !fsep.is_empty() && sep != fsep,

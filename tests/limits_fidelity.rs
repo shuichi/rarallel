@@ -23,7 +23,7 @@ fn run(program: &Path, args: &[&str], data: &[u8]) -> Output {
         .env("TMPDIR", dir)
         .env("PARALLEL_SHELL", "/bin/sh");
     #[cfg(windows)]
-    cmd.env("PARALLEL_SHELL", "cmd.exe");
+    cmd.env("PARALLEL_SHELL", "pwsh.exe");
     cmd.current_dir(dir)
         .env("LC_ALL", "C")
         .env("HOME", dir)
@@ -43,7 +43,13 @@ fn milestones_keep_partial_batches_and_ignore_adjacent_markers() {
         b"STOP\na\nSTOP\nSTOP\nx\ny\nz\nSTOP\n",
     );
     assert!(out.status.success(), "{out:?}");
+    #[cfg(unix)]
     assert_eq!(out.stdout, b"echo 1:a\necho 2:x y\necho 3:z\n");
+    #[cfg(windows)]
+    assert_eq!(
+        out.stdout,
+        b"echo '1':'a'\necho '2':'x' 'y'\necho '3':'z'\n"
+    );
 }
 
 #[cfg(unix)]
@@ -84,7 +90,7 @@ fn dynamic_job_file_survives_partial_rewrites_and_reloads_auto_limits() {
 #[test]
 fn windows_limits_match_shell_and_use_utf16() {
     let run = |args: &[&str]| run(Path::new(BIN), args, b"");
-    assert_eq!(run(&["--max-line-length-allowed"]).stdout, b"8191\n");
+    assert_eq!(run(&["--max-line-length-allowed"]).stdout, b"32767\n");
     assert_eq!(
         run(&["--exec", "--max-line-length-allowed"]).stdout,
         b"32767\n"

@@ -8,7 +8,10 @@ fn run(args: &[&str], input: Vec<u8>) -> Output {
     #[cfg(unix)]
     cmd.env("PARALLEL_SHELL", "/bin/sh");
     #[cfg(windows)]
-    cmd.env("PARALLEL_SHELL", "cmd.exe");
+    cmd.env_remove("PARALLEL_SHELL")
+        .env("SHELL", "cmd.exe")
+        .env("PARALLEL_HOME", ".")
+        .env("TMPDIR", ".");
     let mut child = cmd
         .arg("--plain")
         .args(args)
@@ -45,9 +48,11 @@ fn validation_and_direct_argv() {
 
 #[cfg(windows)]
 #[test]
-fn cmd_shell() {
-    let out = run(&["-k", "echo", "{}", ":::", "one", "two"], vec![]);
-    assert_eq!(out.stdout, b"one\r\ntwo\r\n", "{out:?}");
+fn default_shell_is_pwsh_even_with_an_unrelated_shell_environment() {
+    let out = run(&["-k", "Write-Output", "{}", ":::", "a'b", "$HOME"], vec![]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, b"a'b\r\n$HOME\r\n", "{out:?}");
+    assert!(out.stderr.is_empty(), "{out:?}");
 }
 
 #[cfg(unix)]

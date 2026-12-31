@@ -41,26 +41,19 @@ fn usable() -> usize {
     probe_floor(max).saturating_sub(3000) / 2
 }
 
-// cmd.exe has a lower ceiling than CreateProcessW. Keep the executable,
-// wrapper switches and quotes out of the payload budget. The splitter
-// rejects equality, leaving one UTF-16 unit for the trailing NUL.
+// Leave room for the executable, switches and quotes. The splitter rejects
+// equality, reserving the trailing NUL in CreateProcessW's UTF-16 limit.
 #[cfg(any(windows, test))]
 pub(crate) fn windows_limits(template: &TemplateOptions) -> (usize, usize) {
-    const PROCESS: usize = 32767;
-    if template.exec {
-        return (PROCESS, PROCESS - 2);
-    }
-    let shell = std::path::Path::new(&template.shell);
-    let name = shell.file_stem().unwrap_or_default();
-    let (max, switches) = if name.eq_ignore_ascii_case("cmd") {
-        (8191, " /D /S /C ")
-    } else if name.eq_ignore_ascii_case("powershell") || name.eq_ignore_ascii_case("pwsh") {
-        (PROCESS, " -NoProfile -NonInteractive -Command ")
+    const MAX: usize = 32767;
+    let reserved = if template.exec {
+        2
     } else {
-        (PROCESS, " -c ")
+        template.shell.to_string_lossy().encode_utf16().count()
+            + " -NoProfile -NonInteractive -Command ".len()
+            + 4
     };
-    let reserved = template.shell.to_string_lossy().encode_utf16().count() + switches.len() + 4;
-    (max, max.saturating_sub(reserved))
+    (MAX, MAX.saturating_sub(reserved))
 }
 
 #[cfg(target_os = "macos")]
@@ -112,14 +105,15 @@ pub(super) fn limit(requested: Option<usize>, _template: &TemplateOptions) -> is
 #[test]
 fn windows_command_budget_depends_on_the_launcher() {
     let mut t = TemplateOptions {
-        shell: "cmd.exe".into(),
+        shell: "pwsh.exe".into(),
         ..Default::default()
     };
     let (max, usable) = windows_limits(&t);
-    assert_eq!(max, 8191);
-    assert_eq!(usable, max - r#""cmd.exe" /D /S /C """#.len());
-    t.shell = "pwsh.exe".into();
-    assert!(windows_limits(&t).1 > 32000);
+    assert_eq!(max, 32767);
+    assert_eq!(
+        usable,
+        max - r#""pwsh.exe" -NoProfile -NonInteractive -Command """#.len()
+    );
     t.exec = true;
     assert_eq!(windows_limits(&t), (32767, 32765));
 }
