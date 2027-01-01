@@ -15,6 +15,13 @@ use std::{
 const GNU: &str = include_str!("gnu-options.txt");
 const EXTRA: &str = "pool=s\njoblog-jsonl=s\njoblog-sqlite=s\nresume-verified\nexec\ncheck\nsummary\ntui\nshell=s\nshuffle\nbuffer-limit=s\nmemory-limit=s";
 pub const HELP: &str = include_str!("help.txt");
+const VERSION: &str = concat!(
+    "rarallel ",
+    env!("CARGO_PKG_VERSION"),
+    "\n © 2027 Shuichi Kurabayashi",
+    "\n License GPLv3+: GNU GPL version 3 or later https://gnu.org/licenses/gpl.html",
+    "\n Web site: https://shuichi.github.io/rarallel/",
+);
 
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
 pub enum Mode {
@@ -739,12 +746,7 @@ pub fn parse(args: Vec<OsString>) -> Result<Options> {
             "memsuspend" => o.memsuspend = Some(size(s)? as u64),
             "shell-completion" => completion = Some(v),
             "help" => o.info = Some(HELP.into()),
-            "version" => {
-                o.info = Some(format!(
-                    "rarallel {} (GNU Parallel 20261222 local compatibility, experimental)",
-                    env!("CARGO_PKG_VERSION")
-                ))
-            }
+            "version" => o.info = Some(VERSION.into()),
             "use-cores-instead-of-threads"
             | "use-cpus-instead-of-cores"
             | "use-sockets-instead-of-threads" => {}

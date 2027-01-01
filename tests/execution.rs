@@ -28,6 +28,24 @@ fn run(args: &[&str], input: Vec<u8>) -> Output {
 }
 
 #[test]
+fn version_and_short_alias_print_package_details() {
+    let expected = format!(
+        "rarallel {}
+ © 2027 Shuichi Kurabayashi
+ License GPLv3+: GNU GPL version 3 or later https://gnu.org/licenses/gpl.html
+ Web site: https://shuichi.github.io/rarallel/
+",
+        env!("CARGO_PKG_VERSION")
+    );
+    for flag in ["--version", "-V"] {
+        let out = run(&[flag], vec![]);
+        assert!(out.status.success(), "{flag}: {out:?}");
+        assert!(out.stderr.is_empty(), "{flag}: {out:?}");
+        assert_eq!(String::from_utf8(out.stdout).unwrap(), expected, "{flag}");
+    }
+}
+
+#[test]
 fn validation_and_direct_argv() {
     let out = run(
         &["--check", "--pool", "gpu=1,1", "echo", ":::", "x"],

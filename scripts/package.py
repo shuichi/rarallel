@@ -67,7 +67,7 @@ def package(version):
         shutil.unpack_archive(packed, unpacked)
         binary = unpacked / name / exe
         output = subprocess.check_output([binary, "--plain", "--version"])
-        if output.split()[:2] != [b"rarallel", version.encode()]:
+        if output.partition(b"\n")[0] != f"rarallel {version}".encode():
             sys.exit(f"Expected rarallel {version}, got {output!r}")
         subprocess.run([sys.executable, "scripts/portable.py", binary], check=True)
         DIST.mkdir(exist_ok=True)
