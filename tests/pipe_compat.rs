@@ -3,11 +3,14 @@
 #![cfg(unix)]
 #[path = "common/bounded.rs"]
 mod bounded;
+#[path = "common/pipe.rs"]
+mod pipe;
 
+use pipe::{reference, run};
 use std::{
     collections::BTreeMap,
     env,
-    path::{Path, PathBuf},
+    path::Path,
     process::{Command, Output},
     time::{Duration, Instant},
 };
@@ -15,15 +18,6 @@ use tokio::io::AsyncWriteExt;
 
 const BIN: &str = env!("CARGO_BIN_EXE_rarallel");
 const PRINT: &str = "printf '{#}/{%}:'; tr '\\n' .; echo";
-
-fn reference() -> PathBuf {
-    let path = PathBuf::from(env::var_os("GNU_PARALLEL").unwrap_or_else(|| "parallel".into()));
-    if path.components().count() > 1 {
-        path.canonicalize().unwrap()
-    } else {
-        path
-    }
-}
 
 fn command(program: &Path, dir: &Path) -> Command {
     let mut cmd = Command::new(program);
@@ -44,13 +38,6 @@ fn command(program: &Path, dir: &Path) -> Command {
         cmd.env("PATH", env::join_paths(path).unwrap());
     }
     cmd
-}
-
-fn run(program: &Path, args: &[&str], input: &[u8]) -> Output {
-    let tmp = tempfile::tempdir().unwrap();
-    let mut cmd = command(program, tmp.path());
-    cmd.args(args);
-    bounded::run(cmd, input)
 }
 
 fn success(output: Output) -> Vec<u8> {
@@ -393,6 +380,54 @@ fn gnu_max_chars() {
             "{args:?}"
         );
     }
+}
+
+#[test]
+fn only_gnu_distribution_options_enable_retries() {
+    let gnu = Path::new("/test/parallel");
+    let eligible = |program: &Path, args: &[&str]| pipe::is_gnu_distribution(program, gnu, args);
+    for option in ["--bin", "--shard"] {
+        let args = ["--pipe", option, "1", "cat"];
+        assert!(eligible(gnu, &args));
+        assert!(!eligible(Path::new(BIN), &args));
+        assert!(!eligible(gnu, &["--pipe", "echo", option]));
+    }
+    assert!(!eligible(gnu, &["--pipe", "--tee", "cat"]));
+}
+
+#[test]
+fn gnu_retries_stop_at_the_first_completed_command_even_on_failure() {
+    for timeouts in 0..=2 {
+        let mut attempts = 0;
+        let output = pipe::retry_timeouts(|| {
+            attempts += 1;
+            let mut cmd = Command::new("/bin/sh");
+            let limit = if attempts <= timeouts {
+                cmd.args(["-c", "cat; echo discarded; exec sleep 60"]);
+                Duration::from_millis(100)
+            } else {
+                cmd.args(["-c", "cat; echo diagnostic >&2; exit 7"]);
+                bounded::LIMIT
+            };
+            bounded::try_with_input(cmd, limit, Duration::from_secs(1), async |mut input| {
+                input.write_all(b"result").await
+            })
+        });
+        assert_eq!(attempts, timeouts + 1);
+        assert_eq!(output.status.code(), Some(7));
+        assert_eq!(output.stdout, b"result");
+        assert_eq!(output.stderr, b"diagnostic\n");
+    }
+}
+
+#[test]
+#[should_panic(expected = "timeout on attempt 3 after 2 retries")]
+fn gnu_third_timeout_fails_with_the_last_diagnostic() {
+    let mut attempts = 0;
+    pipe::retry_timeouts(|| {
+        attempts += 1;
+        Err(bounded::Timeout(format!("timeout on attempt {attempts}")))
+    });
 }
 
 #[test]

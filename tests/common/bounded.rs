@@ -21,6 +21,18 @@ pub fn with_input(
     limit: Duration,
     feed: impl AsyncFnOnce(ChildStdin) -> io::Result<()>,
 ) -> Output {
+    try_with_input(cmd, limit, Duration::ZERO, feed)
+        .unwrap_or_else(|Timeout(message)| panic!("{message}"))
+}
+
+pub struct Timeout(pub String);
+
+pub fn try_with_input(
+    cmd: Command,
+    limit: Duration,
+    term_grace: Duration,
+    feed: impl AsyncFnOnce(ChildStdin) -> io::Result<()>,
+) -> Result<Output, Timeout> {
     let mut cmd = tokio::process::Command::from(cmd);
     #[cfg(unix)]
     cmd.process_group(0);
@@ -56,6 +68,17 @@ pub fn with_input(
                 status
             };
             let Ok(status) = tokio::time::timeout(limit, collect).await else {
+                if !term_grace.is_zero() {
+                    // GNU Parallel handles TERM by stopping its separate job groups.
+                    #[cfg(unix)]
+                    if let Some(pid) = child.id() {
+                        // SAFETY: the unreaped child leads our private process group.
+                        unsafe {
+                            libc::kill(-(pid as i32), libc::SIGTERM);
+                        }
+                    }
+                    let _ = tokio::time::timeout(term_grace, child.wait()).await;
+                }
                 #[cfg(unix)]
                 if let Some(pid) = child.id() {
                     // SAFETY: the unreaped child leads the private process
@@ -68,17 +91,17 @@ pub fn with_input(
                 let args = cmd.as_std().get_args().collect::<Vec<_>>();
                 let prefix =
                     |s: &[u8]| String::from_utf8_lossy(&s[..s.len().min(4096)]).into_owned();
-                panic!(
+                return Err(Timeout(format!(
                     "timeout after {limit:?} running {:?} {args:?}, stdout={:?} stderr={:?}",
                     cmd.as_std().get_program(),
                     prefix(&stdout),
                     prefix(&stderr)
-                );
+                )));
             };
-            Output {
+            Ok(Output {
                 status,
                 stdout,
                 stderr,
-            }
+            })
         })
 }

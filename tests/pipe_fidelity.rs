@@ -2,10 +2,13 @@
 #![cfg(unix)]
 #[path = "common/bounded.rs"]
 mod bounded;
+#[path = "common/pipe.rs"]
+mod pipe;
 
+use pipe::{reference, run};
 use std::{
     env, fs,
-    path::{Path, PathBuf},
+    path::Path,
     process::{Command, Output},
     time::{Duration, Instant},
 };
@@ -30,15 +33,6 @@ const STRIPPED: &[&str] = &[
     "c",
 ];
 
-fn reference() -> PathBuf {
-    let path = PathBuf::from(env::var_os("GNU_PARALLEL").unwrap_or_else(|| "parallel".into()));
-    if path.components().count() > 1 {
-        path.canonicalize().unwrap()
-    } else {
-        path
-    }
-}
-
 fn command(program: &Path, dir: &Path) -> Command {
     let mut command = Command::new(program);
     command
@@ -61,16 +55,6 @@ fn command(program: &Path, dir: &Path) -> Command {
         command.env("PATH", env::join_paths(paths).unwrap());
     }
     command
-}
-
-fn run(program: &Path, args: &[&str], data: &[u8]) -> Output {
-    let tmp = tempfile::tempdir().unwrap();
-    if args.contains(&"--pipe-part") {
-        fs::write(tmp.path().join("input"), data).unwrap();
-    }
-    let mut cmd = command(program, tmp.path());
-    cmd.args(args);
-    bounded::run(cmd, data)
 }
 
 fn success(output: Output) -> Vec<u8> {
